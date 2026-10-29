@@ -1,8 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { addTopicWords, getTopic } from '../api/topics.ts';
 import { canPronounce, pronounce } from '../components/topics/pronounce.ts';
 import { refreshTopic } from '../components/topics/refresh-topic.ts';
+import SwipeDeck from '../components/topics/SwipeDeck.tsx';
 import type { TopicWord } from '../types/topics.ts';
 
 function WordList({ words, busy, addWord }: {
@@ -44,6 +46,7 @@ function WordList({ words, busy, addWord }: {
 
 function TopicContent({ slug }: { slug: string }) {
   const client = useQueryClient();
+  const [mode, setMode] = useState<'list' | 'cards'>('list');
   const detail = useQuery({ queryKey: ['topic', slug], queryFn: () => getTopic(slug) });
   const add = useMutation({
     mutationFn: (ids?: number[]) => addTopicWords(slug, ids),
@@ -73,7 +76,17 @@ function TopicContent({ slug }: { slug: string }) {
       </div>
       {add.isError && <p role="alert" className="text-red-700">{add.error.message}</p>}
       {add.isSuccess && <p role="status">{add.data.added ? `Đã thêm ${add.data.added} từ vào sổ.` : 'Các từ đã có trong sổ.'}</p>}
-      <WordList words={words} busy={add.isPending} addWord={(id) => add.mutate([id])} />
+      <div role="group" aria-label="Chế độ học từ" className="flex gap-2">
+        <button type="button" className={mode === 'cards' ? 'btn-primary' : 'btn-ghost'} aria-pressed={mode === 'cards'} onClick={() => setMode('cards')}>
+          Lướt thẻ
+        </button>
+        <button type="button" className={mode === 'list' ? 'btn-primary' : 'btn-ghost'} aria-pressed={mode === 'list'} onClick={() => setMode('list')}>
+          Danh sách
+        </button>
+      </div>
+      {mode === 'cards' ? <SwipeDeck slug={slug} words={words} /> : (
+        <WordList words={words} busy={add.isPending} addWord={(id) => add.mutate([id])} />
+      )}
     </>
   );
 }

@@ -37,6 +37,19 @@ export const words: Migration[] = [
         UNIQUE (user_id, word)
       );
       CREATE INDEX idx_words_due ON words(user_id, known, due);
+
+      -- Kết quả tra từ điển dùng chung cho mọi người
+      CREATE TABLE dictionary_cache (
+        word        TEXT PRIMARY KEY,
+        data        TEXT NOT NULL,
+        created_at  TEXT NOT NULL DEFAULT (datetime('now'))
+      );
+
+      CREATE TABLE translation_cache (
+        text        TEXT PRIMARY KEY,
+        result      TEXT NOT NULL,
+        created_at  TEXT NOT NULL DEFAULT (datetime('now'))
+      );
     `,
   },
 ];

@@ -45,7 +45,11 @@ export function useSpeechRecognition() {
   useEffect(() => () => {
     const recognition = active.current;
     active.current = null;
-    recognition?.abort();
+    if (!recognition) return;
+    recognition.onresult = null;
+    recognition.onerror = null;
+    recognition.onend = null;
+    recognition.abort();
   }, []);
 
   function start(onComplete: (result: string) => void) {

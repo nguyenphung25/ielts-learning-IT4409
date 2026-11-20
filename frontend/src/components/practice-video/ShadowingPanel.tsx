@@ -7,7 +7,7 @@ import { diffWords } from '../../lib/diff.ts';
 import type { ShadowingPanelProps } from '../../types/practice-video.ts';
 import DiffView from './DiffView.tsx';
 
-export default function ShadowingPanel({ videoId, sentence, player }: ShadowingPanelProps) {
+function ShadowingAttempt({ videoId, sentence, player }: ShadowingPanelProps) {
   const recorder = useRecorder();
   const speech = useSpeechRecognition();
   const client = useQueryClient();
@@ -63,4 +63,8 @@ export default function ShadowingPanel({ videoId, sentence, player }: ShadowingP
       {submit.isError && <p role="alert" className="text-red-700">Chưa gửi được kết quả Shadowing.</p>}
     </section>
   );
+}
+
+export default function ShadowingPanel(props: ShadowingPanelProps) {
+  return <ShadowingAttempt key={`${props.videoId}:${props.sentence.i}`} {...props} />;
 }

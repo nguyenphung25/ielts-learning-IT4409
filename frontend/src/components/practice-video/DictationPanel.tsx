@@ -1,11 +1,13 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { sendDictation } from '../../api/speaking.ts';
 import { diffWords, type DiffResult } from '../../lib/diff.ts';
-import type { DictationPanelProps } from '../../types/practice-video.ts';
+import type { DictationPanelProps, PracticePlayer } from '../../types/practice-video.ts';
 import DiffView from './DiffView.tsx';
 
-export default function DictationPanel({ videoId, sentence, player, onNext }: DictationPanelProps) {
+function DictationAttempt({ videoId, sentence, player, onNext }: DictationPanelProps) {
+  const inputId = useId();
+  const slowPlayer = useRef<PracticePlayer | null>(null);
   const [input, setInput] = useState('');
   const [checked, setChecked] = useState<DiffResult | null>(null);
   const client = useQueryClient();
@@ -14,9 +16,10 @@ export default function DictationPanel({ videoId, sentence, player, onNext }: Di
     onSuccess: ({ xp }) => { if (xp) return client.invalidateQueries({ queryKey: ['home'] }); },
   });
 
-  useEffect(() => () => player.setRate(1), [player]);
+  useEffect(() => () => slowPlayer.current?.setRate(1), []);
 
   function play(rate: number) {
+    slowPlayer.current = rate === 1 ? null : player;
     player.setRate(rate);
     player.playSegment(sentence.start, sentence.end);
   }
@@ -41,9 +44,9 @@ export default function DictationPanel({ videoId, sentence, player, onNext }: Di
         <button type="button" className="btn-ghost" onClick={() => play(0.75)}>Nghe chậm 0,75×</button>
       </div>
       <form className="space-y-2" onSubmit={check}>
-        <label htmlFor="dictation-answer" className="block">Câu bạn nghe được</label>
+        <label htmlFor={inputId} className="block">Câu bạn nghe được</label>
         <input
-          id="dictation-answer"
+          id={inputId}
           className="input w-full"
           lang="en"
           autoComplete="off"
@@ -69,4 +72,8 @@ export default function DictationPanel({ videoId, sentence, player, onNext }: Di
       {submit.isError && <p role="alert" className="text-red-700">Chưa gửi được kết quả chép chính tả.</p>}
     </section>
   );
+}
+
+export default function DictationPanel(props: DictationPanelProps) {
+  return <DictationAttempt key={`${props.videoId}:${props.sentence.i}`} {...props} />;
 }

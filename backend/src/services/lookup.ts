@@ -1,4 +1,5 @@
 import { get, run } from '../db/index.ts';
+import { translate } from './translate.ts';
 
 interface RawEntry {
   phonetic?: string;
@@ -87,4 +88,22 @@ export async function lookupDict(word: string): Promise<{ lemma: string; data: D
     if (data) return { lemma: c, data };
   }
   return { lemma: word.toLowerCase().trim(), data: null };
+}
+
+/** Tra cứu song song từ điển, nghĩa của từ và bản dịch câu ngữ cảnh. */
+export async function lookup(word: string, sentence?: string) {
+  const [dict, meaningVi, sentenceVi] = await Promise.all([
+    lookupDict(word),
+    translate(word.toLowerCase()),
+    sentence ? translate(sentence) : Promise.resolve(''),
+  ]);
+
+  return {
+    word: dict.lemma,
+    ipa: dict.data?.ipa ?? '',
+    audio: dict.data?.audio ?? '',
+    definitions: dict.data?.definitions ?? [],
+    meaningVi,
+    sentenceVi,
+  };
 }

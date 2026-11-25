@@ -1,3 +1,20 @@
+import { get, run } from '../db/index.ts';
+
+interface RawEntry {
+  phonetic?: string;
+  phonetics?: { text?: string; audio?: string }[];
+  meanings?: {
+    partOfSpeech: string;
+    definitions: { definition: string; example?: string }[];
+  }[];
+}
+
+export interface DictData {
+  ipa: string;
+  audio: string;
+  definitions: { pos: string; definition: string; example?: string }[];
+}
+
 /** Sinh các dạng gốc có thể có (ví dụ: papers → paper, studied → study, running → run). */
 export function candidates(word: string): string[] {
   const w = word.toLowerCase().trim();
@@ -20,4 +37,54 @@ export function candidates(word: string): string[] {
   if (/(.)\1(ing|ed)$/.test(w)) add(w.replace(/(.)\1(ing|ed)$/, '$1'));
 
   return out;
+}
+
+function normalize(entries: RawEntry[]): DictData {
+  const phonetics = entries.flatMap((e) => e.phonetics ?? []);
+  const audio =
+    phonetics.find((p) => p.audio?.endsWith('-us.mp3'))?.audio ??
+    phonetics.find((p) => p.audio?.endsWith('-uk.mp3'))?.audio ??
+    phonetics.find((p) => p.audio)?.audio ??
+    '';
+  const ipa = entries.find((e) => e.phonetic)?.phonetic ?? phonetics.find((p) => p.text)?.text ?? '';
+  const definitions = entries
+    .flatMap((e) => e.meanings ?? [])
+    .flatMap((m) =>
+      m.definitions.slice(0, 2).map((d) => ({
+        pos: m.partOfSpeech,
+        definition: d.definition,
+        example: d.example,
+      })),
+    )
+    .slice(0, 5);
+
+  return { ipa, audio, definitions };
+}
+
+async function fetchDict(word: string): Promise<DictData | null> {
+  const cached = get<{ data: string }>('SELECT data FROM dictionary_cache WHERE word = ?', word);
+  if (cached) return JSON.parse(cached.data) as DictData | null;
+
+  const res = await fetch(`https://api.dictionaryapi.dev/api/v2/entries/en/${encodeURIComponent(word)}`, {
+    signal: AbortSignal.timeout(8000),
+  });
+  if (res.status === 404) {
+    // Cache cả trường hợp từ điển không có để tránh gọi lại mạng
+    run('INSERT OR REPLACE INTO dictionary_cache (word, data) VALUES (?, ?)', word, 'null');
+    return null;
+  }
+  if (!res.ok) return null;
+
+  const data = normalize((await res.json()) as RawEntry[]);
+  run('INSERT OR REPLACE INTO dictionary_cache (word, data) VALUES (?, ?)', word, JSON.stringify(data));
+  return data;
+}
+
+/** Thử lần lượt các dạng gốc, lấy dạng đầu tiên có trong từ điển. */
+export async function lookupDict(word: string): Promise<{ lemma: string; data: DictData | null }> {
+  for (const c of candidates(word)) {
+    const data = await fetchDict(c).catch(() => null);
+    if (data) return { lemma: c, data };
+  }
+  return { lemma: word.toLowerCase().trim(), data: null };
 }

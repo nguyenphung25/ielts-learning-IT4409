@@ -26,7 +26,9 @@ function tokenize(text: string) {
   const words = text.match(/[\p{L}\p{N}]+(?:['’][\p{L}\p{N}]+)*/gu) ?? [];
   const units = words.flatMap((word, index) => {
     const lower = word.normalize('NFKC').toLowerCase().replaceAll('’', "'");
-    const expanded = contractions[lower] ?? lower.replace(/'re$/, ' are').replace(/'ve$/, ' have').replace(/'ll$/, ' will');
+    const expanded = Object.hasOwn(contractions, lower)
+      ? contractions[lower]
+      : lower.replace(/'re$/, ' are').replace(/'ve$/, ' have').replace(/'ll$/, ' will');
     return expanded.split(' ').map((normalized) => ({ normalized, word, index }));
   });
   return { words, units };

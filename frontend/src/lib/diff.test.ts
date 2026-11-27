@@ -4,6 +4,7 @@ import { diffWords } from './diff.ts';
 
 test('bỏ qua hoa thường và dấu câu', () => {
   assert.equal(diffWords('Hello, world!', 'hello world').score, 1);
+  assert.equal(diffWords('The constructor is public.', 'the constructor is public').score, 1);
 });
 
 test('từ thiếu không làm lệch những từ phía sau', () => {

@@ -1,7 +1,7 @@
 import { useRef } from 'react';
-import { useQuery } from '@tanstack/react-query';
-import { Volume2, X } from 'lucide-react';
-import { lookup } from '../../api/words.ts';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { Check, Plus, Volume2, X } from 'lucide-react';
+import { lookup, saveWord } from '../../api/words.ts';
 import { speak } from '../../lib/speak.ts';
 import type { Sentence } from '../../types/videos.ts';
 import Spinner from '../ui/Spinner.tsx';
@@ -11,6 +11,7 @@ const POPOVER_WIDTH = 340;
 export default function WordPopover({
   word,
   sentence,
+  videoId,
   anchor,
   onClose,
 }: {
@@ -21,11 +22,36 @@ export default function WordPopover({
   onClose: () => void;
 }) {
   const ref = useRef<HTMLDivElement>(null);
+  const qc = useQueryClient();
 
   const q = useQuery({
     queryKey: ['lookup', word.toLowerCase(), sentence.text],
     queryFn: () => lookup(word, sentence.text),
     staleTime: Infinity,
+  });
+
+  const save = useMutation({
+    mutationFn: () => {
+      const d = q.data!;
+      return saveWord({
+        word: d.word,
+        meaningVi: d.meaningVi,
+        ipa: d.ipa,
+        audio: d.audio,
+        pos: d.definitions[0]?.pos,
+        definition: d.definitions[0]?.definition,
+        sentence: sentence.text,
+        sentenceVi: d.sentenceVi,
+        videoId,
+        videoTime: sentence.start,
+        source: 'video',
+      });
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['lookup', word.toLowerCase()] });
+      qc.invalidateQueries({ queryKey: ['words'] });
+      qc.invalidateQueries({ queryKey: ['home'] });
+    },
   });
 
   const left = Math.min(
@@ -36,6 +62,7 @@ export default function WordPopover({
   const top = below + 320 > window.innerHeight ? Math.max(8, anchor.top - 328) : below;
 
   const d = q.data;
+  const isSaved = !!d?.saved || save.data !== undefined;
 
   return (
     <div
@@ -79,6 +106,28 @@ export default function WordPopover({
               </li>
             ))}
           </ul>
+          {d.sentenceVi && (
+            <p className="mt-2 border-l-4 border-slate-300 pl-2 text-sm text-slate-600 dark:text-slate-300">
+              {d.sentenceVi}
+            </p>
+          )}
+          <button
+            type="button"
+            className="btn-primary mt-3 w-full"
+            disabled={isSaved || save.isPending}
+            onClick={() => save.mutate()}
+          >
+            {isSaved ? (
+              <>
+                <Check size={18} /> Đã có trong sổ
+              </>
+            ) : (
+              <>
+                <Plus size={18} /> Lưu vào sổ
+              </>
+            )}
+          </button>
+          {save.error && <p className="mt-1 text-sm text-red-600">{save.error.message}</p>}
         </>
       )}
     </div>

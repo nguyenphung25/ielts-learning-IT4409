@@ -1,4 +1,4 @@
-import { useRef } from 'react';
+import { useEffect, useRef } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Check, Plus, Volume2, X } from 'lucide-react';
 import { lookup, saveWord } from '../../api/words.ts';
@@ -54,6 +54,22 @@ export default function WordPopover({
     },
   });
 
+  useEffect(() => {
+    const onDown = (e: PointerEvent) => {
+      if (!ref.current?.contains(e.target as Node)) onClose();
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    const timer = setTimeout(() => document.addEventListener('pointerdown', onDown), 0);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      clearTimeout(timer);
+      document.removeEventListener('pointerdown', onDown);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [onClose]);
+
   const left = Math.min(
     Math.max(8, anchor.left + anchor.width / 2 - POPOVER_WIDTH / 2),
     window.innerWidth - POPOVER_WIDTH - 8,
@@ -70,7 +86,7 @@ export default function WordPopover({
       role="dialog"
       aria-label={`Tra từ ${word}`}
       style={{ top, left, width: POPOVER_WIDTH }}
-      className="card fixed z-50 max-h-[60vh] overflow-y-auto shadow-xl"
+      className="card fixed z-40 max-h-[60vh] overflow-y-auto shadow-xl"
     >
       <div className="mb-2 flex items-start gap-2">
         <div className="flex-1">

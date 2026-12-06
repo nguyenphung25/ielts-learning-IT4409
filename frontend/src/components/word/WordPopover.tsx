@@ -70,12 +70,14 @@ export default function WordPopover({
     };
   }, [onClose]);
 
+  const mobile = window.innerWidth < 640;
   const left = Math.min(
     Math.max(8, anchor.left + anchor.width / 2 - POPOVER_WIDTH / 2),
     window.innerWidth - POPOVER_WIDTH - 8,
   );
   const below = anchor.bottom + 8;
   const top = below + 320 > window.innerHeight ? Math.max(8, anchor.top - 328) : below;
+  const style = mobile ? undefined : { top, left, width: POPOVER_WIDTH };
 
   const d = q.data;
   const isSaved = !!d?.saved || save.data !== undefined;
@@ -85,8 +87,10 @@ export default function WordPopover({
       ref={ref}
       role="dialog"
       aria-label={`Tra từ ${word}`}
-      style={{ top, left, width: POPOVER_WIDTH }}
-      className="card fixed z-40 max-h-[60vh] overflow-y-auto shadow-xl"
+      style={style}
+      className={`card z-40 max-h-[60vh] overflow-y-auto shadow-xl ${
+        mobile ? 'fixed inset-x-0 bottom-0 rounded-b-none' : 'fixed'
+      }`}
     >
       <div className="mb-2 flex items-start gap-2">
         <div className="flex-1">

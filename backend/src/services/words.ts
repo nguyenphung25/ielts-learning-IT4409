@@ -121,3 +121,28 @@ export function listWords(
   );
   return { items: rows.map(toWord), total: rows.length };
 }
+
+export function updateWord(
+  userId: number,
+  id: number,
+  p: { meaningVi?: string; note?: string; known?: boolean },
+) {
+  const row = get<WordRow>('SELECT * FROM words WHERE id = ? AND user_id = ?', id, userId);
+  if (!row) throw new HttpError(404, 'Không tìm thấy từ');
+
+  run(
+    'UPDATE words SET meaning_vi = ?, note = ?, known = ? WHERE id = ? AND user_id = ?',
+    p.meaningVi ?? row.meaning_vi,
+    p.note ?? row.note,
+    p.known === undefined ? row.known : p.known ? 1 : 0,
+    id,
+    userId,
+  );
+  return toWord(get<WordRow>('SELECT * FROM words WHERE id = ?', id)!);
+}
+
+export function deleteWord(userId: number, id: number) {
+  // Luôn kèm user_id để không cho xoá từ của người dùng khác
+  const r = run('DELETE FROM words WHERE id = ? AND user_id = ?', id, userId);
+  if (!r.changes) throw new HttpError(404, 'Không tìm thấy từ');
+}

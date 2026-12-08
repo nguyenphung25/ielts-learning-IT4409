@@ -42,3 +42,32 @@ wordsRouter.post('/words', (req, res) => {
   const out = words.saveWord(uid(res), saveSchema.parse(req.body));
   res.status(out.created ? 201 : 200).json(out);
 });
+
+const idParam = z.coerce.number().int().positive();
+
+wordsRouter.get('/words', (req, res) => {
+  const p = z
+    .object({
+      q: z.string().trim().max(60).optional(),
+      status: z.enum(['new', 'learning', 'known']).optional(),
+      sort: z.enum(['newest', 'az', 'due']).optional(),
+    })
+    .parse(req.query);
+  res.json(words.listWords(uid(res), p));
+});
+
+wordsRouter.patch('/words/:id', (req, res) => {
+  const body = z
+    .object({
+      meaningVi: z.string().max(300).optional(),
+      note: z.string().max(1000).optional(),
+      known: z.boolean().optional(),
+    })
+    .parse(req.body);
+  res.json({ word: words.updateWord(uid(res), idParam.parse(req.params.id), body) });
+});
+
+wordsRouter.delete('/words/:id', (req, res) => {
+  words.deleteWord(uid(res), idParam.parse(req.params.id));
+  res.json({ ok: true });
+});

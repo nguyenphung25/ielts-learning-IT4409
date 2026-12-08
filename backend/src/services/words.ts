@@ -1,4 +1,4 @@
-import { get, run } from '../db/index.ts';
+import { all, get, run } from '../db/index.ts';
 import { HttpError } from '../lib/errors.ts';
 import { addXp, XP } from './activity.ts';
 
@@ -90,4 +90,59 @@ export function saveWord(userId: number, input: SaveWordInput) {
   addXp(userId, XP.newWord, 'new_words');
   const row = get<WordRow>('SELECT * FROM words WHERE id = ?', Number(r.lastInsertRowid))!;
   return { word: toWord(row), created: true };
+}
+
+const SORTS = {
+  newest: 'created_at DESC',
+  az: 'word ASC',
+  due: 'due ASC',
+} as const;
+
+export function listWords(
+  userId: number,
+  p: { q?: string; status?: 'new' | 'learning' | 'known'; sort?: keyof typeof SORTS },
+) {
+  const where = ['user_id = ?'];
+  const params: (string | number)[] = [userId];
+
+  if (p.q) {
+    where.push('(word LIKE ? OR meaning_vi LIKE ?)');
+    params.push(`%${p.q}%`, `%${p.q}%`);
+  }
+  if (p.status === 'new') where.push('known = 0 AND state = 0');
+  if (p.status === 'learning') where.push('known = 0 AND state > 0');
+  if (p.status === 'known') where.push('known = 1');
+
+  // ORDER BY lấy từ bảng SORTS cố định để tránh SQL injection
+  const order = SORTS[p.sort ?? 'newest'];
+  const rows = all<WordRow>(
+    `SELECT * FROM words WHERE ${where.join(' AND ')} ORDER BY ${order} LIMIT 500`,
+    ...params,
+  );
+  return { items: rows.map(toWord), total: rows.length };
+}
+
+export function updateWord(
+  userId: number,
+  id: number,
+  p: { meaningVi?: string; note?: string; known?: boolean },
+) {
+  const row = get<WordRow>('SELECT * FROM words WHERE id = ? AND user_id = ?', id, userId);
+  if (!row) throw new HttpError(404, 'Không tìm thấy từ');
+
+  run(
+    'UPDATE words SET meaning_vi = ?, note = ?, known = ? WHERE id = ? AND user_id = ?',
+    p.meaningVi ?? row.meaning_vi,
+    p.note ?? row.note,
+    p.known === undefined ? row.known : p.known ? 1 : 0,
+    id,
+    userId,
+  );
+  return toWord(get<WordRow>('SELECT * FROM words WHERE id = ?', id)!);
+}
+
+export function deleteWord(userId: number, id: number) {
+  // Luôn kèm user_id để không cho xoá từ của người dùng khác
+  const r = run('DELETE FROM words WHERE id = ? AND user_id = ?', id, userId);
+  if (!r.changes) throw new HttpError(404, 'Không tìm thấy từ');
 }

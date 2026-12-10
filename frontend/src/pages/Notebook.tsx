@@ -1,8 +1,12 @@
 import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
+import { Volume2 } from 'lucide-react';
 import { listWords } from '../api/words.ts';
+import { speak } from '../lib/speak.ts';
 import type { WordStatus } from '../types/words.ts';
 import Spinner from '../components/ui/Spinner.tsx';
+import Empty from '../components/ui/Empty.tsx';
 import ErrorBox from '../components/ui/ErrorBox.tsx';
 
 const TABS: { key: WordStatus | ''; label: string }[] = [
@@ -70,6 +74,40 @@ export default function Notebook() {
 
       {list.isLoading && <Spinner />}
       {list.error && <ErrorBox error={list.error} onRetry={list.refetch} />}
+      {list.data && !list.data.items.length && (
+        <Empty
+          title="Sổ từ đang trống"
+          hint="Xem video và bấm vào từ trong phụ đề để lưu"
+          action={
+            <Link className="btn-primary" to="/explore">
+              Xem video
+            </Link>
+          }
+        />
+      )}
+
+      <ul className="grid grid-cols-1 gap-3 md:grid-cols-2">
+        {list.data?.items.map((w) => (
+          <li key={w.id} className="card">
+            <div className="flex items-center gap-2">
+              <b className="text-lg">{w.word}</b>
+              <span className="font-mono text-sm text-slate-500">{w.ipa}</span>
+              <button
+                type="button"
+                className="btn-ghost ml-auto p-1.5"
+                aria-label="Nghe"
+                onClick={() => speak(w.word, w.audio)}
+              >
+                <Volume2 size={16} />
+              </button>
+            </div>
+            <p>{w.meaningVi}</p>
+            {w.sentence && (
+              <p className="mt-1 line-clamp-2 text-sm italic text-slate-500">“{w.sentence}”</p>
+            )}
+          </li>
+        ))}
+      </ul>
     </div>
   );
 }

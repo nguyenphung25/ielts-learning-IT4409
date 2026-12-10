@@ -1,8 +1,16 @@
 import { useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { listWords } from '../api/words.ts';
+import type { WordStatus } from '../types/words.ts';
 import Spinner from '../components/ui/Spinner.tsx';
 import ErrorBox from '../components/ui/ErrorBox.tsx';
+
+const TABS: { key: WordStatus | ''; label: string }[] = [
+  { key: '', label: 'Tất cả' },
+  { key: 'new', label: 'Mới' },
+  { key: 'learning', label: 'Đang học' },
+  { key: 'known', label: 'Đã thuộc' },
+];
 
 /** Đợi người dùng ngừng gõ 300ms mới gọi API để giảm tải. */
 function useDebounced<T>(value: T, ms = 300) {
@@ -17,10 +25,12 @@ function useDebounced<T>(value: T, ms = 300) {
 export default function Notebook() {
   const [text, setText] = useState('');
   const q = useDebounced(text);
+  const [status, setStatus] = useState<WordStatus | ''>('');
+  const [sort, setSort] = useState('newest');
 
   const list = useQuery({
-    queryKey: ['words', q],
-    queryFn: () => listWords({ q }),
+    queryKey: ['words', q, status, sort],
+    queryFn: () => listWords({ q, status, sort }),
     placeholderData: (prev) => prev,
   });
 
@@ -34,6 +44,30 @@ export default function Notebook() {
           onChange={(e) => setText(e.target.value)}
         />
       </div>
+
+      <div className="flex flex-wrap items-center gap-2">
+        {TABS.map((t) => (
+          <button
+            key={t.key}
+            type="button"
+            className={status === t.key ? 'btn-primary' : 'btn-ghost'}
+            onClick={() => setStatus(t.key)}
+          >
+            {t.label}
+          </button>
+        ))}
+        <select
+          className="input ml-auto w-auto"
+          value={sort}
+          onChange={(e) => setSort(e.target.value)}
+          aria-label="Sắp xếp"
+        >
+          <option value="newest">Mới nhất</option>
+          <option value="az">A → Z</option>
+          <option value="due">Sắp đến hạn ôn</option>
+        </select>
+      </div>
+
       {list.isLoading && <Spinner />}
       {list.error && <ErrorBox error={list.error} onRetry={list.refetch} />}
     </div>

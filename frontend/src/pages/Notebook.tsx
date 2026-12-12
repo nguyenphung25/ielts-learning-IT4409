@@ -4,7 +4,8 @@ import { useQuery } from '@tanstack/react-query';
 import { Volume2 } from 'lucide-react';
 import { listWords } from '../api/words.ts';
 import { speak } from '../lib/speak.ts';
-import type { WordStatus } from '../types/words.ts';
+import type { Word, WordStatus } from '../types/words.ts';
+import WordDetail from '../components/word/WordDetail.tsx';
 import Spinner from '../components/ui/Spinner.tsx';
 import Empty from '../components/ui/Empty.tsx';
 import ErrorBox from '../components/ui/ErrorBox.tsx';
@@ -31,6 +32,7 @@ export default function Notebook() {
   const q = useDebounced(text);
   const [status, setStatus] = useState<WordStatus | ''>('');
   const [sort, setSort] = useState('newest');
+  const [open, setOpen] = useState<Word | null>(null);
 
   const list = useQuery({
     queryKey: ['words', q, status, sort],
@@ -88,7 +90,11 @@ export default function Notebook() {
 
       <ul className="grid grid-cols-1 gap-3 md:grid-cols-2">
         {list.data?.items.map((w) => (
-          <li key={w.id} className="card">
+          <li
+            key={w.id}
+            className="card cursor-pointer hover:border-indigo-400"
+            onClick={() => setOpen(w)}
+          >
             <div className="flex items-center gap-2">
               <b className="text-lg">{w.word}</b>
               <span className="font-mono text-sm text-slate-500">{w.ipa}</span>
@@ -96,7 +102,10 @@ export default function Notebook() {
                 type="button"
                 className="btn-ghost ml-auto p-1.5"
                 aria-label="Nghe"
-                onClick={() => speak(w.word, w.audio)}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  speak(w.word, w.audio);
+                }}
               >
                 <Volume2 size={16} />
               </button>
@@ -108,6 +117,8 @@ export default function Notebook() {
           </li>
         ))}
       </ul>
+
+      {open && <WordDetail word={open} onClose={() => setOpen(null)} />}
     </div>
   );
 }

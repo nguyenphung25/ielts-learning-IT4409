@@ -6,14 +6,14 @@ Bài tập lớn môn Công nghệ Web. Ứng dụng web học tiếng Anh theo 
 - **Frontend**: React 19 + Vite + Tailwind CSS 4 + TanStack Query + react-router
 - **Deploy**: Docker Compose
 
-> Repo đang ở dạng **khung thư mục**. Mỗi người tạo file trong đúng thư mục của mảng mình rồi mở PR. Các file `.gitkeep` chỉ để Git giữ thư mục rỗng; có code thật rồi thì xoá đi.
+Tham khảo thiết kế tính năng của [IELTS Learn](https://github.com/hoango277/ielts-learning-platform).
 
 ---
 
 ## Cấu trúc thư mục
 
 ```
-ielts-learning-draft/
+ielts-learning-IT4409/
 ├── scripts/                     # script tiện ích (chạy dev, tải model dịch…)
 ├── backend/
 │   ├── data/
@@ -22,7 +22,7 @@ ielts-learning-draft/
 │   └── src/
 │       ├── db/                  # kết nối SQLite, schema + migration, seed
 │       ├── routes/              # định nghĩa route Express (/api/...)
-│       ├── services/            # xử lý nghiệp vụ, mỗi mảng một file *.service.ts
+│       ├── services/            # xử lý nghiệp vụ, mỗi mảng một dịch vụ
 │       │   └── translate/       # các nguồn dịch (Google, MyMemory…)
 │       ├── lib/                 # hàm tiện ích dùng chung (http, text, time, ipa…)
 │       ├── crawler/             # script crawl bộ từ chủ đề
@@ -55,7 +55,7 @@ ielts-learning-draft/
 
 | Người | Mảng | Thư mục chính | Nhánh Git | Xem PR của |
 |---|---|---|---|---|
-| 1 | Nền tảng, tài khoản, Trang chủ, deploy | `backend/src/db`, `routes`, `frontend/src/components/ui`, `layout` | `p1/...` | Người 5 |
+| 1 | Nền tảng, tài khoản, Trang chủ, deploy | `backend/src/db`, `routes`, `frontend/src/components/ui`, `layout` | `lamthietrinh/...` | Người 5 |
 | 2 | Video YouTube, trang xem | `frontend/src/pages/watch`, `components/video` | `p2/...` | Người 1 |
 | 3 | Tra từ, dịch, sổ từ vựng | `services/translate`, `components/word` | `p3/...` | Người 2 |
 | 4 | Ôn tập FSRS, luyện tập | `pages/practice`, `components/practice` | `p4/...` | Người 3 |
@@ -71,8 +71,8 @@ git switch main
 git pull origin main
 npm install
 
-# Mỗi việc một nhánh, tên dạng p<số>/<việc>
-git switch -c p1/auth-api
+# Mỗi việc một nhánh, dùng tiền tố của từng thành viên
+git switch -c lamthietrinh/auth
 
 # Commit nhỏ, mỗi commit làm một việc và chạy được
 git commit -m "feat(auth): API đăng ký và đăng nhập"
@@ -80,7 +80,7 @@ git commit -m "feat(auth): API đăng ký và đăng nhập"
 # Trước khi mở PR: đưa nhánh lên trên main mới nhất
 git fetch origin
 git rebase origin/main
-git push -u origin p1/auth-api
+git push -u origin lamthietrinh/auth
 ```
 
 - **Không commit thẳng lên `main`**, mọi thay đổi đi qua PR.
@@ -101,11 +101,36 @@ git push -u origin p1/auth-api
 
 ## Chạy dự án
 
-> Phần này hoàn thiện khi khung `package.json` được đẩy lên.
-
-Yêu cầu: **Node.js ≥ 24**.
+Dùng Node.js 24 và chạy từ thư mục gốc.
 
 ```bash
-npm install      # cài cho cả backend và frontend (npm workspaces)
-npm run dev      # API: http://localhost:4000/api · Giao diện: http://localhost:5173
+npm ci
+npm run dev
 ```
+
+Giao diện ở http://localhost:5173. Vite chuyển các yêu cầu `/api` đến Express ở cổng 4000. Kiểm tra kết nối tại http://localhost:4000/api/health.
+
+SQLite tự tạo tệp `backend/data/app.db`. Có thể đổi đường dẫn qua `DB_PATH`. Mỗi migration có mã riêng và chỉ chạy một lần. Khi thay đổi cấu trúc bảng đã phát hành, hãy thêm migration mới.
+
+```bash
+npm run typecheck
+npm test
+npm run build
+npm start
+```
+
+Sau khi build, Express phục vụ cả giao diện và API trên cổng 4000.
+
+## Hợp đồng tích hợp
+
+| Mảng | Bảng | API dưới `/api` |
+|---|---|---|
+| Nền tảng | users, sessions, activity, settings | health, auth, home, admin |
+| Video | videos, transcripts, watch_history | videos |
+| Sổ từ | words, dictionary_cache, translation_cache | lookup, translate, words |
+| Ôn tập | review_logs | review, practice |
+| Chủ đề và luyện nói | topics, topic_words | topics, shadowing, dictation |
+
+- Dùng `frontend/src/lib/api.ts` để gửi JSON cùng cookie `sid`. Khi có lỗi, API trả mã HTTP tương ứng và trường `error` bằng tiếng Việt.
+- Mỗi mảng xuất danh sách migration cùng tên tệp trong `backend/src/db/migrations/`. Thứ tự chạy là core, videos, words, review, topics.
+- Dùng `uid(res)` sau khi xác thực. Gọi `addXp(userId, amount, field?, count?)` trong `services/activity.ts` và làm mới truy vấn `['home']` sau khi ghi điểm.

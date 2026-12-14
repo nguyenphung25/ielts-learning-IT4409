@@ -1,0 +1,6 @@
+@import "tailwindcss";
+@import "@fontsource-variable/nunito";
+
+@theme {
+  --font-sans: "Nunito Variable", system-ui, sans-serif;
+}

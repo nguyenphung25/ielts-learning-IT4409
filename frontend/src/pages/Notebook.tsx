@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { Volume2 } from 'lucide-react';
+import { Plus, Volume2 } from 'lucide-react';
 import { listWords } from '../api/words.ts';
 import { speak } from '../lib/speak.ts';
 import type { Word, WordStatus } from '../types/words.ts';
 import WordDetail from '../components/word/WordDetail.tsx';
+import AddWordForm from '../components/word/AddWordForm.tsx';
 import Spinner from '../components/ui/Spinner.tsx';
 import Empty from '../components/ui/Empty.tsx';
 import ErrorBox from '../components/ui/ErrorBox.tsx';
@@ -33,6 +34,7 @@ export default function Notebook() {
   const [status, setStatus] = useState<WordStatus | ''>('');
   const [sort, setSort] = useState('newest');
   const [open, setOpen] = useState<Word | null>(null);
+  const [adding, setAdding] = useState(false);
 
   const list = useQuery({
     queryKey: ['words', q, status, sort],
@@ -49,6 +51,9 @@ export default function Notebook() {
           value={text}
           onChange={(e) => setText(e.target.value)}
         />
+        <button type="button" className="btn-primary shrink-0" onClick={() => setAdding(true)}>
+          <Plus size={18} /> Thêm từ
+        </button>
       </div>
 
       <div className="flex flex-wrap items-center gap-2">
@@ -119,6 +124,7 @@ export default function Notebook() {
       </ul>
 
       {open && <WordDetail word={open} onClose={() => setOpen(null)} />}
+      {adding && <AddWordForm onClose={() => setAdding(false)} />}
     </div>
   );
 }

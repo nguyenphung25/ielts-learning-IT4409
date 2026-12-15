@@ -1,12 +1,22 @@
-import { useQuery } from '@tanstack/react-query';
-import { api } from './lib/api.ts';
+import { Route, Routes } from 'react-router';
+import Auth from './pages/Auth.tsx';
+import { useAuth, useLogout } from './hooks/useAuth.ts';
 
 export default function App() {
-  const health = useQuery({ queryKey: ['health'], queryFn: () => api.get('/health') });
+  const { user, isLoading, error, retry } = useAuth();
+  const logout = useLogout();
+  if (isLoading) return <p>Đang tải…</p>;
+  if (error) return <button onClick={() => retry()}>Không thể kết nối. Thử lại</button>;
+  if (!user) return (
+    <Routes>
+      <Route path="/register" element={<Auth key="register" register />} />
+      <Route path="*" element={<Auth key="login" />} />
+    </Routes>
+  );
   return (
-    <main className="grid min-h-dvh place-content-center text-center">
-      <h1 className="text-3xl font-bold">IELTS Learn</h1>
-      <p>{health.isPending ? 'Đang kết nối…' : health.error?.message ?? 'Đã kết nối máy chủ'}</p>
+    <main className="grid min-h-dvh place-content-center gap-4">
+      <h1 className="text-2xl font-bold">Chào {user.name}!</h1>
+      <button className="btn-ghost" onClick={() => logout.mutate()}>Đăng xuất</button>
     </main>
   );
 }

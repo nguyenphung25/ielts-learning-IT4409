@@ -1,6 +1,6 @@
 import type { Migration } from './index.ts';
 
-// Bảng của mảng video (người 2). Kiểu Migration do người 1 khai báo trong ./index.ts.
+// Bảng của mảng video. Kiểu Migration khai báo trong ./index.ts.
 export const videos: Migration[] = [
   {
     id: 'videos-001',

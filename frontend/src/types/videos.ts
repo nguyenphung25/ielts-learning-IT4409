@@ -1,5 +1,5 @@
-// Kiểu dữ liệu dùng chung của mảng video (người 2).
-// Người 3 (tra từ) và người 5 (shadowing, chính tả) import kiểu từ file này.
+// Kiểu dữ liệu dùng chung của mảng video.
+// Mảng tra từ, shadowing, chính tả import kiểu từ file này.
 
 /** Một câu phụ đề. i là số thứ tự trong video (0, 1, 2…), thời gian tính bằng giây */
 export interface Sentence {
@@ -34,7 +34,7 @@ export interface VideoDetail {
   kind: 'manual' | 'asr';
 }
 
-/** Điều khiển trình phát — người 5 nhận object này qua props để phát từng câu */
+/** Điều khiển trình phát — bảng shadowing, chính tả nhận object này qua props để phát từng câu */
 export interface PlayerControls {
   play(): void;
   pause(): void;
@@ -45,9 +45,9 @@ export interface PlayerControls {
   getTime(): number;
 }
 
-// ---- Props của các component người khác gắn vào trang xem (chốt ngày 1) ----
+// ---- Props của các component gắn vào trang xem ----
 
-/** Người 3 — popover tra từ khi bấm vào một từ trong câu */
+/** Popover tra từ khi bấm vào một từ trong câu */
 export interface WordPopoverProps {
   word: string;
   sentence: Sentence;
@@ -56,14 +56,14 @@ export interface WordPopoverProps {
   onClose: () => void;
 }
 
-/** Người 5 — bảng shadowing */
+/** Bảng shadowing */
 export interface ShadowingPanelProps {
   videoId: string;
   sentence: Sentence;
   player: PlayerControls;
 }
 
-/** Người 5 — bảng chép chính tả */
+/** Bảng chép chính tả */
 export interface DictationPanelProps {
   videoId: string;
   sentence: Sentence;

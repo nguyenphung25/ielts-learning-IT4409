@@ -8,8 +8,8 @@ const sample = JSON.parse(
   fs.readFileSync(new URL('../data/sample-transcript.json', import.meta.url), 'utf8'),
 );
 
-// TẠM: trả phụ đề mẫu cho mọi id để người 3 và người 5 làm song song.
-// Ngày 2 thay bằng bản thật (youtubei.js + tách câu).
+// TẠM: trả phụ đề mẫu cho mọi id để mảng tra từ, shadowing, chính tả làm song song.
+// Sẽ thay bằng bản thật (youtubei.js + tách câu).
 videosRouter.get('/videos/:id', (_req, res) => {
   res.json(sample);
 });

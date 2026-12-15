@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { Plus, Volume2 } from 'lucide-react';
+import { Play, Plus, Volume2 } from 'lucide-react';
 import { listWords } from '../api/words.ts';
 import { speak } from '../lib/speak.ts';
 import type { Word, WordStatus } from '../types/words.ts';
@@ -117,7 +117,18 @@ export default function Notebook() {
             </div>
             <p>{w.meaningVi}</p>
             {w.sentence && (
-              <p className="mt-1 line-clamp-2 text-sm italic text-slate-500">“{w.sentence}”</p>
+              <p className="mt-1 line-clamp-2 text-sm italic text-slate-500">
+                “{w.sentence}”
+                {w.videoId && (
+                  <Link
+                    className="ml-1.5 inline-flex items-center gap-0.5 text-indigo-600 not-italic hover:underline"
+                    onClick={(e) => e.stopPropagation()}
+                    to={`/watch/${w.videoId}?t=${Math.floor(w.videoTime ?? 0)}`}
+                  >
+                    <Play size={13} /> xem
+                  </Link>
+                )}
+              </p>
             )}
           </li>
         ))}

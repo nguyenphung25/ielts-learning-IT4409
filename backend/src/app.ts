@@ -1,18 +1,20 @@
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 import express, { type ErrorRequestHandler } from 'express';
-import { ZodError } from 'zod';
+import { z, ZodError } from 'zod';
 import { config } from './config.ts';
 import { migrate } from './db/migrate.ts';
 import { HttpError } from './lib/errors.ts';
 import { api } from './routes/index.ts';
+
+z.config(z.locales.vi());
 
 const handleError: ErrorRequestHandler = (err, _req, res, next) => {
   if (res.headersSent) return next(err);
   if (err instanceof HttpError) return res.status(err.status).json({ error: err.message });
   if (err instanceof ZodError) {
     const message = err.issues[0]?.message;
-    return res.status(400).json({ error: message?.startsWith('Invalid') || !message ? 'Dữ liệu không hợp lệ' : message });
+    return res.status(400).json({ error: message ?? 'Dữ liệu không hợp lệ' });
   }
   if (err.type === 'entity.parse.failed') return res.status(400).json({ error: 'JSON không hợp lệ' });
   if (err.type === 'entity.too.large') return res.status(413).json({ error: 'Dữ liệu quá lớn' });

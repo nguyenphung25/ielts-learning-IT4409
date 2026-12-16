@@ -1,12 +1,26 @@
-import { Route, Routes } from 'react-router';
+import type { ComponentType } from 'react';
+import { Link, Navigate, Route, Routes } from 'react-router';
+import AppShell from './components/layout/AppShell.tsx';
+import Empty from './components/ui/Empty.tsx';
+import ErrorBox from './components/ui/ErrorBox.tsx';
+import Spinner from './components/ui/Spinner.tsx';
+import { useAuth } from './hooks/useAuth.ts';
 import Auth from './pages/Auth.tsx';
-import { useAuth, useLogout } from './hooks/useAuth.ts';
+
+// Các trang được ghép từ nhánh riêng, không tạo tệp trùng đường dẫn khi hợp nhất.
+const pages = import.meta.glob<ComponentType>('./pages/{Explore,Watch,Notebook,Review,Practice,Topics,TopicDetail}.tsx',
+  { eager: true, import: 'default' });
+
+function feature(name: string, title: string) {
+  const Page = pages[`./pages/${name}.tsx`];
+  return Page ? <Page /> : <Empty title={title} hint="Tính năng này đang được cập nhật."
+    action={<Link to="/" className="btn-ghost">Về Trang chủ</Link>} />;
+}
 
 export default function App() {
   const { user, isLoading, error, retry } = useAuth();
-  const logout = useLogout();
-  if (isLoading) return <p>Đang tải…</p>;
-  if (error) return <button onClick={() => retry()}>Không thể kết nối. Thử lại</button>;
+  if (isLoading) return <Spinner full />;
+  if (error) return <ErrorBox error={error} onRetry={retry} />;
   if (!user) return (
     <Routes>
       <Route path="/register" element={<Auth key="register" register />} />
@@ -14,9 +28,18 @@ export default function App() {
     </Routes>
   );
   return (
-    <main className="grid min-h-dvh place-content-center gap-4">
-      <h1 className="text-2xl font-bold">Chào {user.name}!</h1>
-      <button className="btn-ghost" onClick={() => logout.mutate()}>Đăng xuất</button>
-    </main>
+    <Routes>
+      <Route element={<AppShell />}>
+        <Route index element={<h1 className="text-2xl font-bold">Chào {user.name}!</h1>} />
+        <Route path="explore" element={feature('Explore', 'Khám phá')} />
+        <Route path="watch/:id" element={feature('Watch', 'Xem video')} />
+        <Route path="notebook" element={feature('Notebook', 'Sổ từ')} />
+        <Route path="review" element={feature('Review', 'Ôn tập')} />
+        <Route path="practice" element={feature('Practice', 'Luyện tập')} />
+        <Route path="topics" element={feature('Topics', 'Chủ đề')} />
+        <Route path="topics/:slug" element={feature('TopicDetail', 'Bộ từ chủ đề')} />
+        <Route path="*" element={<Navigate to="/" replace />} />
+      </Route>
+    </Routes>
   );
 }

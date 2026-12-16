@@ -1,15 +1,60 @@
-import fs from 'node:fs';
 import { Router } from 'express';
+import { z } from 'zod';
+import { get, run } from '../db/index.ts';
+import { uid } from '../lib/auth.ts';
+import { HttpError } from '../lib/errors.ts';
+import { addXp, XP } from '../services/activity.ts';
+import { getTranscript } from '../services/transcript.ts';
+import { getVideoMeta, searchVideos } from '../services/youtube.ts';
 
 export const videosRouter = Router();
 
-// Phụ đề mẫu (20 câu đầu bài TED "Inside the Mind of a Master Procrastinator").
-const sample = JSON.parse(
-  fs.readFileSync(new URL('../data/sample-transcript.json', import.meta.url), 'utf8'),
-);
+const videoId = z.string().regex(/^[\w-]{11}$/, 'ID video không hợp lệ');
 
-// TẠM: trả phụ đề mẫu cho mọi id để mảng tra từ, shadowing, chính tả làm song song.
-// Sẽ thay bằng bản thật (youtubei.js + tách câu).
-videosRouter.get('/videos/:id', (_req, res) => {
-  res.json(sample);
+// /videos/search phải đứng trước /videos/:id, nếu không "search" bị hiểu là một id
+videosRouter.get('/videos/search', async (req, res) => {
+  const { q } = z.object({ q: z.string().trim().min(1, 'Nhập từ khoá').max(200) }).parse(req.query);
+  res.json({ items: await searchVideos(q) });
+});
+
+videosRouter.get('/videos/:id', async (req, res) => {
+  const id = videoId.parse(req.params.id);
+  const t = await getTranscript(id);
+  const m = getVideoMeta(id);
+  if (!m) throw new HttpError(404, 'Không tìm thấy video');
+  res.json({
+    video: { id, title: m.title, channel: m.channel, thumbnail: m.thumbnail, durationSec: m.duration_sec },
+    sentences: t.sentences,
+    kind: t.kind,
+  });
+});
+
+/** Gửi mỗi 30 giây khi đang phát: cộng thời gian xem, đủ mỗi phút được 1 XP */
+videosRouter.post('/videos/:id/progress', (req, res) => {
+  const id = videoId.parse(req.params.id);
+  const { position, seconds } = z.object({
+    position: z.number().min(0),
+    seconds: z.number().int().min(0).max(60), // chặn gửi số lớn để ăn gian XP
+  }).parse(req.body);
+  const u = uid(res);
+
+  const before = get<{ watch_seconds: number }>(
+    'SELECT watch_seconds FROM watch_history WHERE user_id = ? AND video_id = ?', u, id,
+  )?.watch_seconds ?? 0;
+
+  // watch_history có khoá ngoại tới videos
+  run('INSERT OR IGNORE INTO videos (id) VALUES (?)', id);
+  run(
+    `INSERT INTO watch_history (user_id, video_id, last_position, watch_seconds) VALUES (?, ?, ?, ?)
+     ON CONFLICT(user_id, video_id) DO UPDATE SET
+       last_position = excluded.last_position,
+       watch_seconds = watch_seconds + excluded.watch_seconds,
+       last_watched_at = datetime('now')`,
+    u, id, position, seconds,
+  );
+
+  const minutes = Math.floor((before + seconds) / 60) - Math.floor(before / 60);
+  const xp = minutes * XP.watchMinute;
+  if (seconds) addXp(u, xp, 'watch_seconds', seconds);
+  res.json({ xp });
 });

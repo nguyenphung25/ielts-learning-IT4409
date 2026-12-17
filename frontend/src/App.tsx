@@ -5,6 +5,7 @@ import Empty from './components/ui/Empty.tsx';
 import ErrorBox from './components/ui/ErrorBox.tsx';
 import Spinner from './components/ui/Spinner.tsx';
 import { useAuth } from './hooks/useAuth.ts';
+import Home from './pages/Home.tsx';
 import Auth from './pages/Auth.tsx';
 
 // Các trang được ghép từ nhánh riêng, không tạo tệp trùng đường dẫn khi hợp nhất.
@@ -30,7 +31,7 @@ export default function App() {
   return (
     <Routes>
       <Route element={<AppShell />}>
-        <Route index element={<h1 className="text-2xl font-bold">Chào {user.name}!</h1>} />
+        <Route index element={<Home />} />
         <Route path="explore" element={feature('Explore', 'Khám phá')} />
         <Route path="watch/:id" element={feature('Watch', 'Xem video')} />
         <Route path="notebook" element={feature('Notebook', 'Sổ từ')} />

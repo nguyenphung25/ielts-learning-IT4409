@@ -88,7 +88,7 @@ export default function WordPopover({
       role="dialog"
       aria-label={`Tra từ ${word}`}
       style={style}
-      className={`card z-40 max-h-[60vh] overflow-y-auto shadow-xl ${
+      className={`card z-50 max-h-[60vh] overflow-y-auto shadow-xl ${
         mobile ? 'fixed inset-x-0 bottom-0 rounded-b-none' : 'fixed'
       }`}
     >

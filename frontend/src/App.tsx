@@ -6,6 +6,7 @@ import ErrorBox from './components/ui/ErrorBox.tsx';
 import Spinner from './components/ui/Spinner.tsx';
 import { useAuth } from './hooks/useAuth.ts';
 import Home from './pages/Home.tsx';
+import Admin from './pages/Admin.tsx';
 import Auth from './pages/Auth.tsx';
 
 // Các trang được ghép từ nhánh riêng, không tạo tệp trùng đường dẫn khi hợp nhất.
@@ -39,6 +40,7 @@ export default function App() {
         <Route path="practice" element={feature('Practice', 'Luyện tập')} />
         <Route path="topics" element={feature('Topics', 'Chủ đề')} />
         <Route path="topics/:slug" element={feature('TopicDetail', 'Bộ từ chủ đề')} />
+        {user.role === 'admin' && <Route path="admin" element={<Admin />} />}
         <Route path="*" element={<Navigate to="/" replace />} />
       </Route>
     </Routes>

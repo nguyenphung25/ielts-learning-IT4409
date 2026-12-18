@@ -18,6 +18,12 @@ const TABS: { key: WordStatus | ''; label: string }[] = [
   { key: 'known', label: 'Đã thuộc' },
 ];
 
+const SOURCE_LABELS: Record<'video' | 'manual' | 'topic', string> = {
+  video: 'Video',
+  manual: 'Thêm tay',
+  topic: 'Chủ đề',
+};
+
 /** Đợi người dùng ngừng gõ 300ms mới gọi API để giảm tải. */
 function useDebounced<T>(value: T, ms = 300) {
   const [v, setV] = useState(value);
@@ -103,6 +109,9 @@ export default function Notebook() {
             <div className="flex items-center gap-2">
               <b className="text-lg">{w.word}</b>
               <span className="font-mono text-sm text-slate-500">{w.ipa}</span>
+              <span className="rounded bg-slate-100 px-1.5 py-0.5 text-xs text-slate-600">
+                {SOURCE_LABELS[w.source]}
+              </span>
               <button
                 type="button"
                 className="btn-ghost ml-auto p-1.5"

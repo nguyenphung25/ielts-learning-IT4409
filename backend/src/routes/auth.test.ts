@@ -1,4 +1,4 @@
-import { after, test } from 'node:test';
+import { after, beforeEach, test } from 'node:test';
 import { once } from 'node:events';
 import assert from 'node:assert/strict';
 
@@ -8,6 +8,11 @@ const { get, run } = await import('../db/index.ts');
 const server = createApp().listen(0, '127.0.0.1');
 await once(server, 'listening');
 after(() => { server.close(); });
+beforeEach(() => {
+  run('DELETE FROM users');
+  run("DELETE FROM sqlite_sequence WHERE name = 'users'");
+  run("UPDATE settings SET value = 'true' WHERE key = 'allow_registration'");
+});
 const address = server.address();
 assert.ok(address && typeof address !== 'string');
 const base = `http://127.0.0.1:${address.port}/api`;
@@ -51,7 +56,7 @@ test('đăng ký, phiên HttpOnly, đăng xuất và đăng nhập lại', async
 });
 
 test('chỉ quản trị viên được đổi quyền và đóng đăng ký', async () => {
-  const admin = await request('/auth/login', '', account);
+  const admin = await request('/auth/register', '', account);
   const sid = admin.headers.get('set-cookie')!.split(';')[0];
   const second = await request('/auth/register', '', { ...account, email: 'b@example.org', role: 'admin' });
   const other = second.headers.get('set-cookie')!.split(';')[0];

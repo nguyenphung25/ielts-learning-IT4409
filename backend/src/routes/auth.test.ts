@@ -49,3 +49,22 @@ test('đăng ký, phiên HttpOnly, đăng xuất và đăng nhập lại', async
   run("UPDATE sessions SET expires_at = '2000-01-01'");
   assert.equal((await request('/auth/me', login.headers.get('set-cookie')!.split(';')[0])).status, 401);
 });
+
+test('chỉ quản trị viên được đổi quyền và đóng đăng ký', async () => {
+  const admin = await request('/auth/login', '', account);
+  const sid = admin.headers.get('set-cookie')!.split(';')[0];
+  const second = await request('/auth/register', '', { ...account, email: 'b@example.org', role: 'admin' });
+  const other = second.headers.get('set-cookie')!.split(';')[0];
+  assert.equal((await second.json()).user.role, 'user');
+  assert.equal((await request('/admin/users', other)).status, 403);
+  assert.equal((await request('/admin/users/1', sid, { role: 'user' }, 'PATCH')).status, 400);
+  assert.equal((await request('/admin/users/42', sid, { role: 'user' }, 'PATCH')).status, 404);
+  assert.equal((await request('/admin/users/2', sid, { role: 'admin' }, 'PATCH')).status, 200);
+  const users = await request('/admin/users', other);
+  assert.equal(users.status, 200);
+  assert.equal('password_hash' in (await users.json())[0], false);
+  await request('/admin/settings', sid, { allowRegistration: false }, 'PUT');
+  assert.deepEqual(await (await request('/admin/settings', sid)).json(), { allowRegistration: false });
+  assert.equal((await request('/auth/register', '', { ...account, email: 'c@example.org' })).status, 403);
+  assert.equal((await request('/auth/login', '', account)).status, 200);
+});

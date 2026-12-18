@@ -1,3 +1,4 @@
+import { adminRouter } from './admin.ts';
 import { homeRouter } from './home.ts';
 import { Router } from 'express';
 import { requireAuth } from '../lib/auth.ts';
@@ -12,3 +13,4 @@ api.use((_req, res, next) => {
 api.use('/auth', authRouter);
 api.use(requireAuth);
 api.use(homeRouter);
+api.use('/admin', adminRouter);

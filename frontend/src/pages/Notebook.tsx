@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { Play, Plus, Volume2 } from 'lucide-react';
+import { Download, Play, Plus, Volume2 } from 'lucide-react';
 import { listWords } from '../api/words.ts';
 import { speak } from '../lib/speak.ts';
 import type { Word, WordStatus } from '../types/words.ts';
@@ -23,6 +23,24 @@ const SOURCE_LABELS: Record<'video' | 'manual' | 'topic', string> = {
   manual: 'Thêm tay',
   topic: 'Chủ đề',
 };
+
+/** Xuất danh sách từ vựng ra file CSV (có BOM để Excel đọc đúng tiếng Việt). */
+function downloadCsv(items: Word[]) {
+  const esc = (s: string) => `"${s.replaceAll('"', '""')}"`;
+  const rows = [
+    ['word', 'ipa', 'meaning', 'sentence'],
+    ...items.map((w) => [w.word, w.ipa, w.meaningVi, w.sentence]),
+  ];
+  const blob = new Blob(['\ufeff' + rows.map((r) => r.map(esc).join(',')).join('\n')], {
+    type: 'text/csv;charset=utf-8',
+  });
+  const a = Object.assign(document.createElement('a'), {
+    href: URL.createObjectURL(blob),
+    download: 'so-tu.csv',
+  });
+  a.click();
+  URL.revokeObjectURL(a.href);
+}
 
 /** Đợi người dùng ngừng gõ 300ms mới gọi API để giảm tải. */
 function useDebounced<T>(value: T, ms = 300) {
@@ -60,6 +78,15 @@ export default function Notebook() {
         <button type="button" className="btn-primary shrink-0" onClick={() => setAdding(true)}>
           <Plus size={18} /> Thêm từ
         </button>
+        {!!list.data?.items.length && (
+          <button
+            type="button"
+            className="btn-ghost shrink-0"
+            onClick={() => downloadCsv(list.data!.items)}
+          >
+            <Download size={18} /> Xuất CSV
+          </button>
+        )}
       </div>
 
       <div className="flex flex-wrap items-center gap-2">

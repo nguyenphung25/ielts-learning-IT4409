@@ -8,43 +8,63 @@ import { useYouTubePlayer } from '../hooks/useYouTubePlayer.ts';
 import { activeIndex } from '../components/video/timing.ts';
 import PlayerControlsBar from '../components/video/PlayerControlsBar.tsx';
 import SentenceBar from '../components/video/SentenceBar.tsx';
-import { WordPopover } from '../components/video/slots.ts';
+import { DictationPanel, ShadowingPanel, WordPopover } from '../components/video/slots.ts';
 import Transcript from '../components/video/Transcript.tsx';
 import type { Sentence } from '../types/videos.ts';
 import ErrorBox from '../components/ui/ErrorBox.tsx';
 import Spinner from '../components/ui/Spinner.tsx';
+
+type Tab = 'watch' | 'shadow' | 'dictation';
+const TABS: [Tab, string][] = [['watch', 'Xem'], ['shadow', 'Shadowing'], ['dictation', 'Chính tả']];
 
 export default function Watch() {
   const { id = '' } = useParams();
   const q = useQuery({ queryKey: ['video', id], queryFn: () => getVideo(id), staleTime: Infinity, retry: false });
   const { containerRef, time, playing, rate, error: playerError, controls } = useYouTubePlayer(id);
   const sentences = useMemo(() => q.data?.sentences ?? [], [q.data]);
-  const cur = useMemo(() => activeIndex(sentences, time), [sentences, time]);
+  const playingIdx = useMemo(() => activeIndex(sentences, time), [sentences, time]);
+
+  // Tab Shadowing / Chính tả giữ cố định câu đang luyện: bảng phát xong một câu thì video dừng
+  // đúng đầu câu sau, nếu đổi theo thời gian thì bảng bị tạo lại và mất bài đang làm
+  const [tab, setTab] = useState<Tab>('watch');
+  const [locked, setLocked] = useState(0);
+  const practicing = tab !== 'watch';
+  const cur = practicing ? Math.min(locked, Math.max(0, sentences.length - 1)) : playingIdx;
 
   // Tự dừng sau mỗi câu: vừa phát sang câu kế tiếp → dừng và tua về đầu câu đó,
   // để lần phát sau nghe trọn câu mới
   const [autoPause, setAutoPause] = useState(false);
   const lastIdx = useRef(cur);
   useEffect(() => {
-    if (autoPause && playing && cur === lastIdx.current + 1) {
+    if (autoPause && !practicing && playing && cur === lastIdx.current + 1) {
       controls.pause();
       controls.seek(sentences[cur].start);
     }
     lastIdx.current = cur;
-  }, [cur, autoPause, playing, controls, sentences]);
+  }, [cur, autoPause, practicing, playing, controls, sentences]);
 
   useWatchProgress(id, playing, time, controls);
 
   const [picked, setPicked] = useState<{ word: string; rect: DOMRect; sentence: Sentence } | null>(null);
 
-  /** Người dùng chủ động nhảy tới câu i (không tính là "phát sang câu kế tiếp") */
+  /** Người dùng chủ động chọn câu i (không tính là "phát sang câu kế tiếp"). Đang luyện thì chỉ tua, không phát */
   const jumpTo = useCallback((i: number) => {
     const s = sentences[i];
     if (!s) return;
     lastIdx.current = i;
+    setLocked(i);
     controls.seek(s.start);
-    controls.play();
-  }, [sentences, controls]);
+    if (!practicing) controls.play();
+  }, [sentences, controls, practicing]);
+
+  function switchTab(t: Tab) {
+    if (t !== 'watch') {
+      controls.pause();
+      setLocked(playingIdx);
+    }
+    setPicked(null);
+    setTab(t);
+  }
 
   return (
     <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_380px]">
@@ -63,6 +83,7 @@ export default function Watch() {
         )}
         {sentences[cur] && (
           <SentenceBar
+            hidden={tab === 'dictation'}
             sentence={sentences[cur]}
             onWord={(word, rect) => {
               controls.pause();
@@ -78,12 +99,34 @@ export default function Watch() {
           <PlayerControlsBar sentences={sentences} current={cur} playing={playing} rate={rate}
             autoPause={autoPause} onAutoPause={setAutoPause} onGo={jumpTo} controls={controls} />
         )}
+
+        {sentences[cur] && (
+          <>
+            <div className="flex gap-2" role="tablist" aria-label="Chế độ học">
+              {TABS.map(([t, label]) => (
+                <button key={t} type="button" role="tab" aria-selected={tab === t}
+                  className={tab === t ? 'btn-primary' : 'btn-ghost'} onClick={() => switchTab(t)}>
+                  {label}
+                </button>
+              ))}
+            </div>
+            {/* key = số câu: đổi câu thì tạo bảng mới, không giữ kết quả của câu cũ */}
+            {tab === 'shadow' && (
+              <ShadowingPanel key={cur} videoId={id} sentence={sentences[cur]} player={controls} />
+            )}
+            {tab === 'dictation' && (
+              <DictationPanel key={cur} videoId={id} sentence={sentences[cur]} player={controls}
+                onNext={() => jumpTo(Math.min(cur + 1, sentences.length - 1))} />
+            )}
+          </>
+        )}
       </div>
       <aside className="min-w-0 lg:sticky lg:top-6 lg:self-start">
         {sentences.length > 0 && (
           <Transcript
             sentences={sentences}
             current={cur}
+            hidden={tab === 'dictation'}
             onPick={(s) => jumpTo(s.i)}
           />
         )}

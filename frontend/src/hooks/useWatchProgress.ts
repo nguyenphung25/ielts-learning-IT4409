@@ -31,6 +31,7 @@ export function useWatchProgress(videoId: string, playing: boolean, time: number
       acc.current -= seconds;
       sendProgress(videoId, controls.getTime() || lastTime.current, seconds)
         .then((r) => {
+          qc.invalidateQueries({ queryKey: ['videos', 'history'] });
           if (r.xp) qc.invalidateQueries({ queryKey: ['home'] });
         })
         .catch(() => {}); // mất một lần gửi không ảnh hưởng việc xem

@@ -2,7 +2,8 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
 import { Search } from 'lucide-react';
-import { parseYouTubeId, searchVideos } from '../api/videos.ts';
+import { getHistory, parseYouTubeId, searchVideos } from '../api/videos.ts';
+import { fmtTime } from '../components/video/timing.ts';
 import VideoCard from '../components/video/VideoCard.tsx';
 import Empty from '../components/ui/Empty.tsx';
 import ErrorBox from '../components/ui/ErrorBox.tsx';
@@ -25,6 +26,10 @@ export default function Explore() {
     queryFn: () => searchVideos(q),
     staleTime: 10 * 60_000,
   });
+
+  // Video đang xem dở (chỉ hiện ở trang gợi ý, không hiện khi đang tìm)
+  const history = useQuery({ queryKey: ['videos', 'history'], queryFn: getHistory, enabled: !params.get('q') });
+  const continueItems = (history.data?.items ?? []).slice(0, 3);
 
   function submit(e: FormEvent) {
     e.preventDefault();
@@ -52,6 +57,23 @@ export default function Explore() {
           <Search size={18} />
         </button>
       </form>
+
+      {!params.get('q') && continueItems.length > 0 && (
+        <section className="space-y-3" aria-labelledby="continue-title">
+          <h2 id="continue-title" className="font-bold">Xem tiếp</h2>
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {continueItems.map((v) => (
+              <VideoCard
+                key={v.id}
+                v={{ ...v, duration: v.durationSec ? fmtTime(v.durationSec) : '' }}
+                to={`/watch/${v.id}${v.lastPosition >= 5 ? `?t=${Math.floor(v.lastPosition)}` : ''}`}
+                badge={v.lastPosition >= 5 ? `Dừng ở ${fmtTime(v.lastPosition)}` : undefined}
+                progress={v.durationSec ? v.lastPosition / v.durationSec : undefined}
+              />
+            ))}
+          </div>
+        </section>
+      )}
 
       <h2 className="font-bold">{params.get('q') ? `Kết quả cho “${q}”` : 'Gợi ý'}</h2>
       {result.isLoading && <Spinner />}

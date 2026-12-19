@@ -34,6 +34,13 @@ export interface VideoDetail {
   kind: 'manual' | 'asr';
 }
 
+/** Một video trong lịch sử xem — GET /api/videos/history */
+export interface WatchedVideo extends VideoInfo {
+  /** Vị trí đang xem dở (giây) */
+  lastPosition: number;
+  lastWatchedAt: string;
+}
+
 /** Điều khiển trình phát — bảng shadowing, chính tả nhận object này qua props để phát từng câu */
 export interface PlayerControls {
   play(): void;

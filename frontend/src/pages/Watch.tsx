@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useParams } from 'react-router';
+import { Link, useParams, useSearchParams } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
 import { ArrowLeft } from 'lucide-react';
 import { getVideo } from '../api/videos.ts';
@@ -20,7 +20,7 @@ const TABS: [Tab, string][] = [['watch', 'Xem'], ['shadow', 'Shadowing'], ['dict
 export default function Watch() {
   const { id = '' } = useParams();
   const q = useQuery({ queryKey: ['video', id], queryFn: () => getVideo(id), staleTime: Infinity, retry: false });
-  const { containerRef, time, playing, rate, error: playerError, controls } = useYouTubePlayer(id);
+  const { containerRef, ready, time, playing, rate, error: playerError, controls } = useYouTubePlayer(id);
   const sentences = useMemo(() => q.data?.sentences ?? [], [q.data]);
   const playingIdx = useMemo(() => activeIndex(sentences, time), [sentences, time]);
 
@@ -44,6 +44,17 @@ export default function Watch() {
   }, [cur, autoPause, practicing, playing, controls, sentences]);
 
   useWatchProgress(id, playing, time, controls);
+
+  // /watch/<id>?t=<giây>: mở đúng chỗ (link từ sổ từ, mục Xem tiếp). Mỗi link chỉ tua một lần
+  const [params] = useSearchParams();
+  const startAt = Number(params.get('t')) || 0;
+  const appliedStart = useRef('');
+  useEffect(() => {
+    const key = `${id}@${startAt}`;
+    if (!ready || startAt <= 0 || appliedStart.current === key) return;
+    appliedStart.current = key;
+    controls.seek(startAt);
+  }, [ready, id, startAt, controls]);
 
   const [picked, setPicked] = useState<{ word: string; rect: DOMRect; sentence: Sentence } | null>(null);
 

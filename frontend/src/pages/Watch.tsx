@@ -3,6 +3,7 @@ import { Link, useParams } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
 import { ArrowLeft } from 'lucide-react';
 import { getVideo } from '../api/videos.ts';
+import { useWatchProgress } from '../hooks/useWatchProgress.ts';
 import { useYouTubePlayer } from '../hooks/useYouTubePlayer.ts';
 import { activeIndex } from '../components/video/timing.ts';
 import PlayerControlsBar from '../components/video/PlayerControlsBar.tsx';
@@ -31,6 +32,8 @@ export default function Watch() {
     }
     lastIdx.current = cur;
   }, [cur, autoPause, playing, controls, sentences]);
+
+  useWatchProgress(id, playing, time, controls);
 
   const [picked, setPicked] = useState<{ word: string; rect: DOMRect; sentence: Sentence } | null>(null);
 

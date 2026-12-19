@@ -1,5 +1,7 @@
 node_modules/
+backend/dist/
 frontend/dist/
+frontend/tsconfig.tsbuildinfo
 *.log
 .env
 .DS_Store

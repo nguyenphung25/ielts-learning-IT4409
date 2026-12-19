@@ -99,13 +99,23 @@ git push -u origin p1/auth-api
 
 ---
 
-## Chạy dự án
+## Chạy mô-đun ôn tập và luyện tập
 
-> Phần này hoàn thiện khi khung `package.json` được đẩy lên.
-
-Yêu cầu: **Node.js ≥ 24**.
+Yêu cầu: **Node.js ≥ 24** (dùng `node:sqlite`).
 
 ```bash
-npm install      # cài cho cả backend và frontend (npm workspaces)
-npm run dev      # API: http://localhost:4000/api · Giao diện: http://localhost:5173
+npm install
+npm run dev
 ```
+
+API: `http://localhost:4000/api`; giao diện: `http://localhost:5173`. Chế độ phát triển tạo một người học cục bộ để thử luồng ôn tập; dữ liệu SQLite mặc định nằm ở `backend/data/ielts-learning.db` (có thể đổi bằng `DB_PATH`). Môi trường production cần gắn middleware đăng nhập để điền `res.locals.userId` trước các route có dữ liệu người dùng.
+
+Các lệnh kiểm tra:
+
+```bash
+npm test
+npm run typecheck
+npm run build
+```
+
+Phần giải thích và truy vấn lịch sử FSRS dùng trong báo cáo nằm ở [docs/algorithm-report.md](./docs/algorithm-report.md).

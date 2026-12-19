@@ -3,6 +3,7 @@ import { Link, useParams, useSearchParams } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
 import { ArrowLeft } from 'lucide-react';
 import { getVideo } from '../api/videos.ts';
+import { useWatchHotkeys } from '../hooks/useWatchHotkeys.ts';
 import { useWatchProgress } from '../hooks/useWatchProgress.ts';
 import { useYouTubePlayer } from '../hooks/useYouTubePlayer.ts';
 import { activeIndex } from '../components/video/timing.ts';
@@ -68,6 +69,13 @@ export default function Watch() {
     if (!practicing) controls.play();
   }, [sentences, controls, practicing]);
 
+  useWatchHotkeys({
+    togglePlay: () => (playing ? controls.pause() : controls.play()),
+    prev: () => jumpTo(cur - 1),
+    next: () => jumpTo(cur + 1),
+    replay: () => sentences[cur] && controls.playSegment(sentences[cur].start, sentences[cur].end),
+  });
+
   function switchTab(t: Tab) {
     if (t !== 'watch') {
       controls.pause();
@@ -109,6 +117,11 @@ export default function Watch() {
         {sentences.length > 0 && (
           <PlayerControlsBar sentences={sentences} current={cur} playing={playing} rate={rate}
             autoPause={autoPause} onAutoPause={setAutoPause} onGo={jumpTo} controls={controls} />
+        )}
+        {sentences.length > 0 && (
+          <p className="muted hidden text-xs md:block">
+            Phím tắt: <kbd>Space</kbd> phát/dừng · <kbd>←</kbd> <kbd>→</kbd> câu trước/sau · <kbd>R</kbd> lặp câu
+          </p>
         )}
 
         {sentences[cur] && (

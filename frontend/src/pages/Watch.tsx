@@ -5,13 +5,14 @@ import { ArrowLeft } from 'lucide-react';
 import { getVideo } from '../api/videos.ts';
 import { useYouTubePlayer } from '../hooks/useYouTubePlayer.ts';
 import { activeIndex } from '../components/video/timing.ts';
+import Transcript from '../components/video/Transcript.tsx';
 import ErrorBox from '../components/ui/ErrorBox.tsx';
 import Spinner from '../components/ui/Spinner.tsx';
 
 export default function Watch() {
   const { id = '' } = useParams();
   const q = useQuery({ queryKey: ['video', id], queryFn: () => getVideo(id), staleTime: Infinity, retry: false });
-  const { containerRef, time, error: playerError } = useYouTubePlayer(id);
+  const { containerRef, time, error: playerError, controls } = useYouTubePlayer(id);
   const sentences = useMemo(() => q.data?.sentences ?? [], [q.data]);
   const cur = useMemo(() => activeIndex(sentences, time), [sentences, time]);
 
@@ -32,7 +33,18 @@ export default function Watch() {
         )}
         {sentences[cur] && <p className="card text-center text-xl leading-relaxed">{sentences[cur].text}</p>}
       </div>
-      <aside className="min-w-0" />
+      <aside className="min-w-0 lg:sticky lg:top-6 lg:self-start">
+        {sentences.length > 0 && (
+          <Transcript
+            sentences={sentences}
+            current={cur}
+            onPick={(s) => {
+              controls.seek(s.start);
+              controls.play();
+            }}
+          />
+        )}
+      </aside>
     </div>
   );
 }

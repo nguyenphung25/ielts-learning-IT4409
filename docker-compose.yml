@@ -1,0 +1,13 @@
+services:
+  app:
+    build: .
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${PORT:-4000}:4000"
+    environment:
+      APP_VERSION: ${APP_VERSION:-dev}
+    volumes:
+      - app-data:/data        # SQLite nằm trong volume: xoá container không mất dữ liệu
+
+volumes:
+  app-data:

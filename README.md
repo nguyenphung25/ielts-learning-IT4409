@@ -134,3 +134,16 @@ Sau khi build, Express phục vụ cả giao diện và API trên cổng 4000.
 - Dùng `frontend/src/lib/api.ts` để gửi JSON cùng cookie `sid`. Khi có lỗi, API trả mã HTTP tương ứng và trường `error` bằng tiếng Việt.
 - Mỗi mảng xuất danh sách migration cùng tên tệp trong `backend/src/db/migrations/`. Thứ tự chạy là core, videos, words, review, topics.
 - Dùng `uid(res)` sau khi xác thực. Gọi `addXp(userId, amount, field?, count?)` trong `services/activity.ts` và làm mới truy vấn `['home']` sau khi ghi điểm.
+
+## Chạy bằng Docker Compose
+
+```bash
+docker compose up -d --build
+docker compose logs -f app
+```
+
+Mở http://localhost:4000 và đăng ký tài khoản quản trị đầu tiên trước khi cho người khác truy cập. Các tài khoản tiếp theo là học viên. Quản trị viên có thể tắt đăng ký trong mục **Quản trị**.
+
+Compose chỉ mở cổng trên máy chủ cục bộ. Đặt reverse proxy HTTPS trước cổng này khi triển khai lên tên miền để trình duyệt gửi cookie `Secure` và cho phép dùng micro. Có thể đặt biến `PORT` để đổi cổng phía máy chủ.
+
+SQLite nằm tại `/data/app.db` trong volume `app-data`. Dùng `docker compose down` để dừng dịch vụ và giữ dữ liệu.

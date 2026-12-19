@@ -61,15 +61,17 @@ export default function Explore() {
       {!params.get('q') && continueItems.length > 0 && (
         <section className="space-y-3" aria-labelledby="continue-title">
           <h2 id="continue-title" className="font-bold">Xem tiếp</h2>
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          {/* Điện thoại: vuốt ngang để không đẩy kết quả tìm kiếm xuống quá xa */}
+          <div className="-mx-4 flex snap-x gap-3 overflow-x-auto px-4 pb-2 sm:mx-0 sm:grid sm:grid-cols-2 sm:gap-4 sm:overflow-visible sm:px-0 sm:pb-0 lg:grid-cols-3">
             {continueItems.map((v) => (
-              <VideoCard
-                key={v.id}
-                v={{ ...v, duration: v.durationSec ? fmtTime(v.durationSec) : '' }}
-                to={`/watch/${v.id}${v.lastPosition >= 5 ? `?t=${Math.floor(v.lastPosition)}` : ''}`}
-                badge={v.lastPosition >= 5 ? `Dừng ở ${fmtTime(v.lastPosition)}` : undefined}
-                progress={v.durationSec ? v.lastPosition / v.durationSec : undefined}
-              />
+              <div key={v.id} className="w-64 shrink-0 snap-start sm:w-auto">
+                <VideoCard
+                  v={{ ...v, duration: v.durationSec ? fmtTime(v.durationSec) : '' }}
+                  to={`/watch/${v.id}${v.lastPosition >= 5 ? `?t=${Math.floor(v.lastPosition)}` : ''}`}
+                  badge={v.lastPosition >= 5 ? `Dừng ở ${fmtTime(v.lastPosition)}` : undefined}
+                  progress={v.durationSec ? v.lastPosition / v.durationSec : undefined}
+                />
+              </div>
             ))}
           </div>
         </section>

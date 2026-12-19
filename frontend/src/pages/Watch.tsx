@@ -6,7 +6,10 @@ import { getVideo } from '../api/videos.ts';
 import { useYouTubePlayer } from '../hooks/useYouTubePlayer.ts';
 import { activeIndex } from '../components/video/timing.ts';
 import PlayerControlsBar from '../components/video/PlayerControlsBar.tsx';
+import SentenceBar from '../components/video/SentenceBar.tsx';
+import { WordPopover } from '../components/video/slots.ts';
 import Transcript from '../components/video/Transcript.tsx';
+import type { Sentence } from '../types/videos.ts';
 import ErrorBox from '../components/ui/ErrorBox.tsx';
 import Spinner from '../components/ui/Spinner.tsx';
 
@@ -28,6 +31,8 @@ export default function Watch() {
     }
     lastIdx.current = cur;
   }, [cur, autoPause, playing, controls, sentences]);
+
+  const [picked, setPicked] = useState<{ word: string; rect: DOMRect; sentence: Sentence } | null>(null);
 
   /** Người dùng chủ động nhảy tới câu i (không tính là "phát sang câu kế tiếp") */
   const jumpTo = useCallback((i: number) => {
@@ -53,7 +58,19 @@ export default function Watch() {
             <Link to="/explore" className="btn-ghost"><ArrowLeft size={18} /> Chọn video khác</Link>
           </div>
         )}
-        {sentences[cur] && <p className="card text-center text-xl leading-relaxed">{sentences[cur].text}</p>}
+        {sentences[cur] && (
+          <SentenceBar
+            sentence={sentences[cur]}
+            onWord={(word, rect) => {
+              controls.pause();
+              setPicked({ word, rect, sentence: sentences[cur] });
+            }}
+          />
+        )}
+        {picked && (
+          <WordPopover word={picked.word} sentence={picked.sentence} videoId={id}
+            anchor={picked.rect} onClose={() => setPicked(null)} />
+        )}
         {sentences.length > 0 && (
           <PlayerControlsBar sentences={sentences} current={cur} playing={playing} rate={rate}
             autoPause={autoPause} onAutoPause={setAutoPause} onGo={jumpTo} controls={controls} />

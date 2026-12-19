@@ -24,6 +24,24 @@ const SOURCE_LABELS: Record<'video' | 'manual' | 'topic', string> = {
   topic: 'Chủ đề',
 };
 
+/** Xuất danh sách từ vựng ra file CSV (có BOM để Excel đọc đúng tiếng Việt). */
+function downloadCsv(items: Word[]) {
+  const esc = (s: string) => `"${s.replaceAll('"', '""')}"`;
+  const rows = [
+    ['word', 'ipa', 'meaning', 'sentence'],
+    ...items.map((w) => [w.word, w.ipa, w.meaningVi, w.sentence]),
+  ];
+  const blob = new Blob(['\ufeff' + rows.map((r) => r.map(esc).join(',')).join('\n')], {
+    type: 'text/csv;charset=utf-8',
+  });
+  const a = Object.assign(document.createElement('a'), {
+    href: URL.createObjectURL(blob),
+    download: 'so-tu.csv',
+  });
+  a.click();
+  URL.revokeObjectURL(a.href);
+}
+
 /** Đợi người dùng ngừng gõ 300ms mới gọi API để giảm tải. */
 function useDebounced<T>(value: T, ms = 300) {
   const [v, setV] = useState(value);

@@ -38,6 +38,14 @@ videosRouter.post('/videos/:id/progress', (req, res) => {
   }).parse(req.body);
   const u = uid(res);
 
+  // Chống gửi tiến độ giả: không cộng nhiều hơn thời gian thực đã trôi qua kể từ lần gửi trước
+  // (tính trên mọi video của người này, nên mở nhiều tab hay gọi liên tục cũng không cày được XP)
+  const ago = get<{ ago: number | null }>(
+    `SELECT (julianday('now') - julianday(MAX(last_watched_at))) * 86400 AS ago
+     FROM watch_history WHERE user_id = ?`, u,
+  )?.ago;
+  const credited = ago == null ? seconds : Math.max(0, Math.min(seconds, Math.floor(ago) + 2));
+
   const before = get<{ watch_seconds: number }>(
     'SELECT watch_seconds FROM watch_history WHERE user_id = ? AND video_id = ?', u, id,
   )?.watch_seconds ?? 0;
@@ -50,11 +58,11 @@ videosRouter.post('/videos/:id/progress', (req, res) => {
        last_position = excluded.last_position,
        watch_seconds = watch_seconds + excluded.watch_seconds,
        last_watched_at = datetime('now')`,
-    u, id, position, seconds,
+    u, id, position, credited,
   );
 
-  const minutes = Math.floor((before + seconds) / 60) - Math.floor(before / 60);
+  const minutes = Math.floor((before + credited) / 60) - Math.floor(before / 60);
   const xp = minutes * XP.watchMinute;
-  if (seconds) addXp(u, xp, 'watch_seconds', seconds);
+  if (credited) addXp(u, xp, 'watch_seconds', credited);
   res.json({ xp });
 });

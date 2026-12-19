@@ -3,6 +3,7 @@ import { Link, useParams, useSearchParams } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
 import { ArrowLeft } from 'lucide-react';
 import { getVideo } from '../api/videos.ts';
+import { ApiError } from '../lib/api.ts';
 import { useWatchHotkeys } from '../hooks/useWatchHotkeys.ts';
 import { useWatchProgress } from '../hooks/useWatchProgress.ts';
 import { useYouTubePlayer } from '../hooks/useYouTubePlayer.ts';
@@ -90,13 +91,16 @@ export default function Watch() {
       <div className="min-w-0 space-y-3">
         {/* Luôn render khung video (kể cả khi phụ đề đang tải) để trình phát khởi tạo ngay */}
         <div ref={containerRef} className="aspect-video w-full overflow-hidden rounded-2xl bg-black" />
-        {playerError && <p className="card error" role="alert">{playerError}</p>}
+        {/* Server đã báo lỗi (sai id, không có phụ đề) thì không hiện thêm lỗi của trình phát */}
+        {playerError && !q.error && <p className="card error" role="alert">{playerError}</p>}
 
         {q.data && <h1 className="text-lg font-extrabold">{q.data.video.title}</h1>}
         {q.isLoading && <Spinner />}
         {q.error && (
           <div className="space-y-2">
-            <ErrorBox error={q.error} onRetry={() => q.refetch()} />
+            {/* Lỗi 4xx (không có phụ đề, sai id) thử lại cũng vậy → chỉ cho thử lại khi lỗi mạng/máy chủ */}
+            <ErrorBox error={q.error}
+              onRetry={q.error instanceof ApiError && q.error.status < 500 ? undefined : () => q.refetch()} />
             <Link to="/explore" className="btn-ghost"><ArrowLeft size={18} /> Chọn video khác</Link>
           </div>
         )}

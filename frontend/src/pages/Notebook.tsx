@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { Play, Plus, Volume2 } from 'lucide-react';
+import { Download, Play, Plus, Volume2 } from 'lucide-react';
 import { listWords } from '../api/words.ts';
 import { speak } from '../lib/speak.ts';
 import type { Word, WordStatus } from '../types/words.ts';
@@ -78,6 +78,15 @@ export default function Notebook() {
         <button type="button" className="btn-primary shrink-0" onClick={() => setAdding(true)}>
           <Plus size={18} /> Thêm từ
         </button>
+        {!!list.data?.items.length && (
+          <button
+            type="button"
+            className="btn-ghost shrink-0"
+            onClick={() => downloadCsv(list.data!.items)}
+          >
+            <Download size={18} /> Xuất CSV
+          </button>
+        )}
       </div>
 
       <div className="flex flex-wrap items-center gap-2">

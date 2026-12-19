@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { z } from 'zod';
-import { get, run } from '../db/index.ts';
+import { all, get, run } from '../db/index.ts';
 import { uid } from '../lib/auth.ts';
 import { HttpError } from '../lib/errors.ts';
 import { addXp, XP } from '../services/activity.ts';
@@ -15,6 +15,26 @@ const videoId = z.string().regex(/^[\w-]{11}$/, 'ID video không hợp lệ');
 videosRouter.get('/videos/search', async (req, res) => {
   const { q } = z.object({ q: z.string().trim().min(1, 'Nhập từ khoá').max(200) }).parse(req.query);
   res.json({ items: await searchVideos(q) });
+});
+
+/** Video đã xem của người đang đăng nhập, mới xem trước */
+videosRouter.get('/videos/history', (_req, res) => {
+  const rows = all<{
+    id: string; title: string; channel: string; thumbnail: string; duration_sec: number;
+    last_position: number; last_watched_at: string;
+  }>(
+    `SELECT v.id, v.title, v.channel, v.thumbnail, v.duration_sec, h.last_position, h.last_watched_at
+     FROM watch_history h JOIN videos v ON v.id = h.video_id
+     WHERE h.user_id = ? AND v.title <> ''
+     ORDER BY h.last_watched_at DESC LIMIT 30`,
+    uid(res),
+  );
+  res.json({
+    items: rows.map((r) => ({
+      id: r.id, title: r.title, channel: r.channel, thumbnail: r.thumbnail, durationSec: r.duration_sec,
+      lastPosition: r.last_position, lastWatchedAt: r.last_watched_at,
+    })),
+  });
 });
 
 videosRouter.get('/videos/:id', async (req, res) => {

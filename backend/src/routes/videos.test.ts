@@ -69,3 +69,12 @@ test('tiến độ: chặn số giây lớn, không cộng quá thời gian th�
   run("UPDATE watch_history SET last_watched_at = datetime('now', '-120 seconds')");
   assert.deepEqual(await (await call(`/videos/${ID}/progress`, { position: 180, seconds: 60 })).json(), { xp: 1 });
 });
+
+test('lịch sử xem: mới xem trước, có vị trí đang dừng', async () => {
+  const res = await call('/videos/history');
+  assert.equal(res.status, 200);
+  const { items } = await res.json();
+  assert.equal(items.length, 1);
+  assert.equal(items[0].id, ID);
+  assert.equal(items[0].lastPosition, 180);
+});

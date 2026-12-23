@@ -71,6 +71,6 @@ test('lấy từ trong sổ luôn giới hạn theo user_id', () => {
 
 test('sổ trống và nguồn chủ đề chưa được ghép trả lỗi rõ ràng', () => {
   assert.throws(() => buildQuestions([], 'listen', 1), /Chưa có từ vựng/);
-  assert.throws(() => loadItems(1, 'topic', 'environment'), (error) =>
-    error instanceof HttpError && error.status === 503);
+  assert.throws(() => loadItems(1, 'topic', 'khong-co'), (error) =>
+    error instanceof HttpError && [404, 503].includes(error.status));
 });

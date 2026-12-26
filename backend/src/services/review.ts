@@ -82,11 +82,12 @@ function newIntroducedToday(userId: number): number {
 
 export type ReviewCard = ReturnType<typeof toWord> & {
   state: number;
+  lapses: number;
   intervals: Record<1 | 2 | 3 | 4, string>;
 };
 
 export function toReviewCard(row: WordRow & FsrsRow): ReviewCard {
-  return { ...toWord(row), state: row.state, intervals: previewIntervals(row) };
+  return { ...toWord(row), state: row.state, lapses: row.lapses, intervals: previewIntervals(row) };
 }
 
 export function dueCards(userId: number) {
@@ -127,6 +128,45 @@ export function countDue(userId: number): number {
   return due + Math.min(fresh, Math.max(0, NEW_PER_DAY - newIntroducedToday(userId)));
 }
 
+function snapshot(row: FsrsRow): FsrsRow {
+  const {
+    due, stability, difficulty, elapsed_days, scheduled_days,
+    learning_steps, reps, lapses, state, last_review,
+  } = row;
+  return {
+    due, stability, difficulty, elapsed_days, scheduled_days,
+    learning_steps, reps, lapses, state, last_review,
+  };
+}
+
+function writeFsrs(userId: number, wordId: number, fields: FsrsRow) {
+  run(
+    `UPDATE words SET due = ?, stability = ?, difficulty = ?, elapsed_days = ?, scheduled_days = ?,
+     learning_steps = ?, reps = ?, lapses = ?, state = ?, last_review = ?
+     WHERE id = ? AND user_id = ?`,
+    fields.due,
+    fields.stability,
+    fields.difficulty,
+    fields.elapsed_days,
+    fields.scheduled_days,
+    fields.learning_steps,
+    fields.reps,
+    fields.lapses,
+    fields.state,
+    fields.last_review,
+    wordId,
+    userId,
+  );
+}
+
+function findWord(userId: number, wordId: number) {
+  return get<WordRow & FsrsRow>('SELECT * FROM words WHERE id = ? AND user_id = ?', wordId, userId);
+}
+
+function xpFor(rating: number): number {
+  return rating === Rating.Again ? 1 : XP.review;
+}
+
 export function grade(userId: number, wordId: number, rating: Grade, now = new Date()) {
   return tx(() => {
     const row = get<WordRow & FsrsRow>(
@@ -138,27 +178,16 @@ export function grade(userId: number, wordId: number, rating: Grade, now = new D
     if (row.known) throw new HttpError(409, 'Từ này đã được đánh dấu là đã thuộc');
 
     const { card } = scheduler.next(toCard(row), now, rating);
-    run(
-      `UPDATE words SET due = ?, stability = ?, difficulty = ?, elapsed_days = ?, scheduled_days = ?,
-       learning_steps = ?, reps = ?, lapses = ?, state = ?, last_review = ?
-       WHERE id = ? AND user_id = ?`,
-      card.due.toISOString(),
-      card.stability,
-      card.difficulty,
-      card.elapsed_days,
-      card.scheduled_days,
-      card.learning_steps,
-      card.reps,
-      card.lapses,
-      card.state,
-      now.toISOString(),
-      wordId,
-      userId,
-    );
+    writeFsrs(userId, wordId, {
+      ...card,
+      due: card.due.toISOString(),
+      last_review: now.toISOString(),
+    });
     run(
       `INSERT INTO review_logs
-       (user_id, word_id, rating, state_before, stability, difficulty, scheduled_days, reviewed_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+       (user_id, word_id, rating, state_before, stability, difficulty, scheduled_days, reviewed_at,
+        prev_state_json)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       userId,
       wordId,
       rating,
@@ -167,8 +196,9 @@ export function grade(userId: number, wordId: number, rating: Grade, now = new D
       card.difficulty,
       card.scheduled_days,
       now.toISOString(),
+      JSON.stringify(snapshot(row)),
     );
-    const xp = rating === Rating.Again ? 1 : XP.review;
+    const xp = xpFor(rating);
     addXp(userId, xp, 'reviews', 1, now);
 
     const updated = get<WordRow & FsrsRow>(
@@ -183,6 +213,56 @@ export function grade(userId: number, wordId: number, rating: Grade, now = new D
       again: card.due.getTime() - now.getTime() < LEARN_AHEAD_MS,
       xp,
     };
+  });
+}
+
+export function undoLastReview(userId: number) {
+  return tx(() => {
+    const log = get<{
+      id: number;
+      word_id: number;
+      rating: number;
+      reviewed_at: string;
+      prev_state_json: string;
+    }>(
+      `SELECT l.id, l.word_id, l.rating, l.reviewed_at, l.prev_state_json
+       FROM review_logs l JOIN words w ON w.id = l.word_id AND w.user_id = l.user_id
+       WHERE l.user_id = ? AND l.prev_state_json IS NOT NULL AND w.known = 0
+       ORDER BY l.id DESC LIMIT 1`,
+      userId,
+    );
+    if (!log) throw new HttpError(404, 'Không có lượt ôn gần đây để hoàn tác');
+
+    writeFsrs(userId, log.word_id, JSON.parse(log.prev_state_json) as FsrsRow);
+    run('DELETE FROM review_logs WHERE id = ? AND user_id = ?', log.id, userId);
+    // Trừ lại điểm và bộ đếm để hoàn tác rồi chấm lại không cộng XP hai lần
+    addXp(userId, -xpFor(log.rating), 'reviews', -1, new Date(log.reviewed_at));
+
+    const restored = findWord(userId, log.word_id);
+    if (!restored) throw new Error('Undo did not persist');
+    return { card: toReviewCard(restored) };
+  });
+}
+
+export function resetWordProgress(userId: number, wordId: number) {
+  return tx(() => {
+    if (!findWord(userId, wordId)) throw new HttpError(404, 'Không tìm thấy từ');
+    writeFsrs(userId, wordId, {
+      due: new Date().toISOString(),
+      stability: 0,
+      difficulty: 0,
+      elapsed_days: 0,
+      scheduled_days: 0,
+      learning_steps: 0,
+      reps: 0,
+      lapses: 0,
+      state: 0,
+      last_review: null,
+    });
+    run('UPDATE words SET known = 0 WHERE id = ? AND user_id = ?', wordId, userId);
+    // Giữ lịch sử nhưng không cho hoàn tác về tiến độ trước khi đặt lại
+    run('UPDATE review_logs SET prev_state_json = NULL WHERE word_id = ? AND user_id = ?', wordId, userId);
+    return { card: toReviewCard(findWord(userId, wordId)!) };
   });
 }
 

@@ -7,18 +7,18 @@ import { buildQuestions, loadItems } from '../services/practice.ts';
 
 export const practiceRouter = Router();
 
-const modeSchema = z.enum(['choice', 'cloze', 'listen']);
+const modeSchema = z.enum(['choice', 'cloze', 'listen', 'spelling', 'match']);
 
 practiceRouter.post('/practice/session', (req, res) => {
   const body = z.object({
     source: z.enum(['notebook', 'topic']),
     topicSlug: z.string().trim().min(1).max(80).optional(),
     mode: modeSchema,
-    count: z.number().int().min(1).max(30).default(10),
+    count: z.number().int().min(1).max(30).optional(),
+    filter: z.enum(['all', 'learning', 'hard', 'new']).default('all'),
   }).strict().parse(req.body);
-  res.json({
-    questions: buildQuestions(loadItems(uid(res), body.source, body.topicSlug), body.mode, body.count),
-  });
+  const items = loadItems(uid(res), body.source, body.topicSlug, body.filter);
+  res.json({ questions: buildQuestions(items, body.mode, body.count) });
 });
 
 practiceRouter.post('/practice/result', (req, res) => {

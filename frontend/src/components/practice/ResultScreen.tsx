@@ -5,11 +5,12 @@ interface Props {
   total: number;
   wrong: Question[];
   xp: number;
+  seconds?: number | null;
   onRetryWrong: () => void;
   onRestart: () => void;
 }
 
-export default function ResultScreen({ total, wrong, xp, onRetryWrong, onRestart }: Props) {
+export default function ResultScreen({ total, wrong, xp, seconds, onRetryWrong, onRestart }: Props) {
   const correct = total - wrong.length;
   const percentage = total ? Math.round((correct / total) * 100) : 0;
 
@@ -19,6 +20,7 @@ export default function ResultScreen({ total, wrong, xp, onRetryWrong, onRestart
       <p className="muted text-xs font-extrabold tracking-widest">KẾT QUẢ LUYỆN TẬP</p>
       <h1 className="text-2xl font-black sm:text-3xl">{percentage === 100 ? 'Xuất sắc!' : 'Bạn đã hoàn thành!'}</h1>
       <p className="text-3xl font-black">{correct}<span className="muted text-xl">/{total} câu đúng</span></p>
+      {seconds != null && <p className="muted text-sm font-bold">Thời gian ghép cặp: {seconds} giây</p>}
       <div className="h-2 overflow-hidden rounded-full bg-slate-200 dark:bg-slate-800">
         <div className="h-full rounded-full bg-indigo-600" style={{ width: `${percentage}%` }} />
       </div>
@@ -30,7 +32,7 @@ export default function ResultScreen({ total, wrong, xp, onRetryWrong, onRestart
           <ul className="max-h-48 space-y-2 overflow-auto">
             {wrong.map((question) => (
               <li key={question.key} className="flex justify-between gap-3 rounded-lg bg-slate-50 p-3 text-sm dark:bg-slate-800">
-                <b>{question.word}</b><span className="muted text-right">{question.hint}</span>
+                <b>{question.word}</b><span className="muted text-right">{question.mode === 'spelling' ? question.prompt : question.hint}</span>
               </li>
             ))}
           </ul>

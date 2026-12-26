@@ -1,4 +1,5 @@
-export type PracticeMode = 'choice' | 'cloze' | 'listen';
+export type PracticeMode = 'choice' | 'cloze' | 'listen' | 'spelling' | 'match';
+export type NotebookFilter = 'all' | 'learning' | 'hard' | 'new';
 
 export interface Question {
   key: string;
@@ -27,4 +28,5 @@ export interface SessionInput {
   topicSlug?: string;
   mode: PracticeMode;
   count: number;
+  filter?: NotebookFilter;
 }

@@ -74,3 +74,51 @@ test('sổ trống và nguồn chủ đề chưa được ghép trả lỗi rõ 
   assert.throws(() => loadItems(1, 'topic', 'khong-co'), (error) =>
     error instanceof HttpError && [404, 503].includes(error.status));
 });
+
+test('chính tả: đề là nghĩa, gợi ý che chữ, đáp án là từ', () => {
+  const [question] = buildQuestions([{ ...items[0], word: 'example', meaningVi: 'ví dụ' }], 'spelling', 1);
+  assert.equal(question.prompt, 'ví dụ');
+  assert.equal(question.hint, 'e _ _ _ _ _ e');
+  assert.equal(question.answer, 'example');
+  assert.deepEqual(question.options, []);
+});
+
+test('ghép cặp: số cặp nằm trong khoảng 4–8 và không trùng nghĩa', () => {
+  const many = Array.from({ length: 12 }, (_, index) => ({
+    ...items[0], wordId: index + 1, word: `w${index}`, meaningVi: `n${index}`,
+  }));
+  assert.equal(buildQuestions(many, 'match').length, 6);
+  assert.equal(buildQuestions(many, 'match', 1).length, 4);
+  const questions = buildQuestions(many, 'match', 30);
+  assert.equal(questions.length, 8);
+  assert.equal(new Set(questions.map((question) => question.answer)).size, 8);
+  for (const question of questions) {
+    assert.equal(question.prompt, question.word);
+    assert.equal(question.hint, question.answer);
+    assert.deepEqual(question.options, []);
+  }
+  const duplicated = many.slice(0, 5).map((item, index) => ({
+    ...item, meaningVi: index < 3 ? 'chung' : item.meaningVi,
+  }));
+  assert.throws(() => buildQuestions(duplicated, 'match'), /4 cặp/);
+});
+
+test('bộ lọc sổ từ theo từ hay quên và từ mới', () => {
+  const userId = Number(run(
+    'INSERT INTO users (email, name, password_hash) VALUES (?, ?, ?)',
+    `${crypto.randomUUID()}@test.local`,
+    'Filter',
+    'x',
+  ).lastInsertRowid);
+  const insert = 'INSERT INTO words (user_id, word, meaning_vi, state, lapses) VALUES (?, ?, ?, ?, ?)';
+  run(insert, userId, 'fresh', 'mới', 0, 0);
+  run(insert, userId, 'hard', 'khó', 2, 3);
+  run(insert, userId, 'learning', 'đang học', 2, 0);
+  const words = (filter?: 'all' | 'learning' | 'hard' | 'new') =>
+    loadItems(userId, 'notebook', undefined, filter).map((item) => item.word).sort();
+
+  assert.deepEqual(words('new'), ['fresh']);
+  assert.deepEqual(words('hard'), ['hard']);
+  assert.deepEqual(words('learning'), ['hard', 'learning']);
+  assert.deepEqual(words(), ['fresh', 'hard', 'learning']);
+});

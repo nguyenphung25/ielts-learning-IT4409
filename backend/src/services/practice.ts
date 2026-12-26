@@ -2,7 +2,15 @@ import { all } from '../db/index.ts';
 import { HttpError } from '../lib/errors.ts';
 import { optionalModule } from '../modules.ts';
 
-export type PracticeMode = 'choice' | 'cloze' | 'listen';
+export type PracticeMode = 'choice' | 'cloze' | 'listen' | 'spelling' | 'match';
+export type NotebookFilter = 'all' | 'learning' | 'hard' | 'new';
+
+const FILTER_SQL: Record<NotebookFilter, string> = {
+  all: '',
+  learning: ' AND state != 0',
+  hard: ' AND lapses >= 2',
+  new: ' AND state = 0',
+};
 
 export interface Item {
   wordId: number | null;
@@ -14,7 +22,7 @@ export interface Item {
 }
 
 interface TopicService {
-  getTopicWords(slug: string): Array<{
+  getTopicWords(slug: string, userId?: number): Array<{
     word: string;
     meaningVi: string;
     ipa: string;
@@ -51,12 +59,17 @@ function distractors(pool: string[], answer: string, count: number): string[] {
   return shuffle(unique).slice(0, count);
 }
 
-export function loadItems(userId: number, source: 'notebook' | 'topic', topicSlug?: string): Item[] {
+export function loadItems(
+  userId: number,
+  source: 'notebook' | 'topic',
+  topicSlug?: string,
+  filter: NotebookFilter = 'all',
+): Item[] {
   if (source === 'topic') {
     if (!topicSlug) throw new HttpError(400, 'Vui lòng chọn một chủ đề');
     if (!topics) throw new HttpError(503, 'Tính năng chủ đề chưa được ghép vào ứng dụng');
     try {
-      return topics.getTopicWords(topicSlug).map((word) => ({
+      return topics.getTopicWords(topicSlug, userId).map((word) => ({
         wordId: null,
         word: word.word,
         meaningVi: word.meaningVi,
@@ -81,7 +94,7 @@ export function loadItems(userId: number, source: 'notebook' | 'topic', topicSlu
     sentence: string;
   }>(
     `SELECT id, word, meaning_vi, ipa, audio, sentence
-     FROM words WHERE user_id = ? AND trim(meaning_vi) != '' AND known = 0`,
+     FROM words WHERE user_id = ? AND trim(meaning_vi) != '' AND known = 0${FILTER_SQL[filter]}`,
     userId,
   ).map((row) => ({
     wordId: row.id,
@@ -106,13 +119,53 @@ export interface Question {
   answer: string;
 }
 
-export function buildQuestions(items: Item[], mode: PracticeMode, count: number): Question[] {
+/** Giữ chữ cái đầu (và chữ cuối nếu từ dài hơn 3 chữ), ẩn các chữ còn lại */
+export function maskWord(word: string): string {
+  return word.trim().split(/\s+/).map((part) => {
+    const letters = [...part];
+    return letters
+      .map((letter, index) => {
+        const keep = index === 0
+          || (letters.length > 3 && index === letters.length - 1)
+          || !/[\p{L}\p{N}]/u.test(letter);
+        return keep ? letter : '_';
+      })
+      .join(' ');
+  }).join('   ');
+}
+
+/** Mỗi từ và mỗi nghĩa chỉ xuất hiện một lần để việc ghép cặp không mơ hồ */
+function uniquePairs(items: Item[]): Item[] {
+  const words = new Set<string>();
+  const meanings = new Set<string>();
+  return shuffle(items).filter((item) => {
+    const word = item.word.trim().toLocaleLowerCase();
+    const meaning = item.meaningVi.trim().toLocaleLowerCase();
+    if (!word || !meaning || words.has(word) || meanings.has(meaning)) return false;
+    words.add(word);
+    meanings.add(meaning);
+    return true;
+  });
+}
+
+export function buildQuestions(
+  items: Item[],
+  mode: PracticeMode,
+  count = mode === 'match' ? 6 : 10,
+): Question[] {
   if (!items.length) throw new HttpError(400, 'Chưa có từ vựng phù hợp để luyện tập');
 
-  const candidates = mode === 'cloze'
-    ? items.filter((item) => makeCloze(item.sentence, item.word) !== null)
-    : items;
+  let candidates = items;
+  let size = count;
+  if (mode === 'cloze') candidates = items.filter((item) => makeCloze(item.sentence, item.word) !== null);
+  if (mode === 'spelling') candidates = items.filter((item) => item.meaningVi.trim());
+  if (mode === 'match') {
+    candidates = uniquePairs(items);
+    if (candidates.length < 4) throw new HttpError(400, 'Cần ít nhất 4 cặp từ – nghĩa khác nhau để ghép cặp');
+    size = Math.min(8, Math.max(4, count));
+  }
   if (!candidates.length) {
+    if (mode === 'spelling') throw new HttpError(400, 'Chưa có từ nào có nghĩa tiếng Việt để luyện chính tả');
     throw new HttpError(400, 'Chưa có từ nào có câu ví dụ chứa chính từ đó để điền từ');
   }
 
@@ -127,7 +180,7 @@ export function buildQuestions(items: Item[], mode: PracticeMode, count: number)
     if (words.size < 4) throw new HttpError(400, 'Cần ít nhất 4 từ khác nhau để tạo câu điền từ');
   }
 
-  return shuffle(candidates).slice(0, count).map((item, index) => {
+  return shuffle(candidates).slice(0, size).map((item, index) => {
     const base = {
       key: `${index}-${item.wordId ?? item.word}`,
       wordId: item.wordId,
@@ -156,6 +209,14 @@ export function buildQuestions(items: Item[], mode: PracticeMode, count: number)
       ]);
       if (options.length < 4) throw new HttpError(400, 'Không đủ từ khác nhau để tạo 4 lựa chọn');
       return { ...base, prompt, options, answer: item.word };
+    }
+
+    if (mode === 'spelling') {
+      return { ...base, prompt: item.meaningVi, hint: maskWord(item.word), options: [], answer: item.word };
+    }
+
+    if (mode === 'match') {
+      return { ...base, prompt: item.word, options: [], answer: item.meaningVi };
     }
 
     return { ...base, prompt: '', options: [], answer: item.word };

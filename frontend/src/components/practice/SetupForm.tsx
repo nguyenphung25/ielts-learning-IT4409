@@ -2,7 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router';
 import { getTopics } from '../../api/practice.ts';
-import type { PracticeMode, SessionInput } from '../../types/practice.ts';
+import type { NotebookFilter, PracticeMode, SessionInput } from '../../types/practice.ts';
 
 interface SetupFormProps {
   onStart: (input: SessionInput) => void;
@@ -13,7 +13,16 @@ interface SetupFormProps {
 const modes: Array<{ value: PracticeMode; title: string; description: string }> = [
   { value: 'choice', title: 'Trắc nghiệm nghĩa', description: 'Chọn nghĩa tiếng Việt phù hợp' },
   { value: 'cloze', title: 'Điền từ vào câu', description: 'Tìm từ còn thiếu trong câu' },
-  { value: 'listen', title: 'Nghe và gõ', description: 'Nghe phát âm rồi nhập từ' },
+  { value: 'listen', title: 'Nghe & gõ', description: 'Nghe phát âm rồi nhập từ' },
+  { value: 'spelling', title: 'Gõ từ theo nghĩa (Chính tả)', description: 'Đọc nghĩa rồi viết đúng từ' },
+  { value: 'match', title: 'Ghép cặp Từ – Nghĩa', description: 'Nối từ với nghĩa càng nhanh càng tốt' },
+];
+
+const filters: Array<{ value: NotebookFilter; title: string }> = [
+  { value: 'all', title: 'Tất cả' },
+  { value: 'learning', title: 'Đang học' },
+  { value: 'hard', title: 'Hay quên' },
+  { value: 'new', title: 'Từ mới' },
 ];
 
 export default function SetupForm({ onStart, pending, error }: SetupFormProps) {
@@ -24,6 +33,9 @@ export default function SetupForm({ onStart, pending, error }: SetupFormProps) {
   const [topicSlug, setTopicSlug] = useState(searchParams.get('topic') ?? '');
   const [mode, setMode] = useState<PracticeMode>('choice');
   const [count, setCount] = useState(10);
+  const [filter, setFilter] = useState<NotebookFilter>('all');
+  const [pairs, setPairs] = useState(6);
+  const isMatch = mode === 'match';
   const topics = useQuery({
     queryKey: ['topics'],
     queryFn: getTopics,
@@ -32,7 +44,12 @@ export default function SetupForm({ onStart, pending, error }: SetupFormProps) {
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    onStart({ source, mode, count, ...(source === 'topic' ? { topicSlug } : {}) });
+    onStart({
+      source,
+      mode,
+      count: isMatch ? pairs : count,
+      ...(source === 'topic' ? { topicSlug } : { filter }),
+    });
   }
 
   return (
@@ -61,6 +78,25 @@ export default function SetupForm({ onStart, pending, error }: SetupFormProps) {
             <span><b className="block text-sm">Bộ từ chủ đề</b><small className="muted">Từ vựng theo chủ điểm IELTS</small></span>
           </label>
         </div>
+        {source === 'notebook' && (
+          <div className="flex flex-wrap gap-2" role="group" aria-label="Lọc từ trong sổ">
+            {filters.map((item) => (
+              <button
+                key={item.value}
+                type="button"
+                aria-pressed={filter === item.value}
+                onClick={() => setFilter(item.value)}
+                className={`rounded-full border px-4 py-1.5 text-sm font-bold ${
+                  filter === item.value
+                    ? 'border-indigo-400 bg-indigo-50 text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300'
+                    : 'border-slate-200 hover:border-indigo-300 dark:border-slate-700'
+                }`}
+              >
+                {item.title}
+              </button>
+            ))}
+          </div>
+        )}
       </fieldset>
 
       {source === 'topic' && (
@@ -110,9 +146,15 @@ export default function SetupForm({ onStart, pending, error }: SetupFormProps) {
 
       <div className="flex flex-col gap-3 border-t border-slate-200 pt-5 sm:flex-row sm:items-end sm:justify-between dark:border-slate-700">
         <label className="block space-y-2 sm:w-36">
-          <span className="text-sm font-bold">Số câu</span>
-          <select className="input" value={count} onChange={(event) => setCount(Number(event.target.value))}>
-            {[5, 10, 15, 20, 30].map((value) => <option key={value} value={value}>{value} câu</option>)}
+          <span className="text-sm font-bold">{isMatch ? 'Số cặp' : 'Số câu'}</span>
+          <select
+            className="input"
+            value={isMatch ? pairs : count}
+            onChange={(event) => (isMatch ? setPairs : setCount)(Number(event.target.value))}
+          >
+            {(isMatch ? [4, 5, 6, 7, 8] : [5, 10, 15, 20, 30]).map((value) => (
+              <option key={value} value={value}>{value} {isMatch ? 'cặp' : 'câu'}</option>
+            ))}
           </select>
         </label>
         <button

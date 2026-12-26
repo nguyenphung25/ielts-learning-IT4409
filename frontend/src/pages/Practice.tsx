@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { sendResult, startSession } from '../api/practice.ts';
+import MatchBoard from '../components/practice/MatchBoard.tsx';
 import QuestionView from '../components/practice/QuestionView.tsx';
 import ResultScreen from '../components/practice/ResultScreen.tsx';
 import SetupForm from '../components/practice/SetupForm.tsx';
@@ -21,6 +22,7 @@ export default function Practice() {
   const [result, setResult] = useState<{ xp: number } | null>(null);
   const [mode, setMode] = useState<PracticeMode>('choice');
   const [pendingResult, setPendingResult] = useState<ResultInput | null>(null);
+  const [seconds, setSeconds] = useState<number | null>(null);
 
   const start = useMutation({
     mutationFn: (input: SessionInput) => startSession(input),
@@ -31,6 +33,7 @@ export default function Practice() {
       setWrong([]);
       setResult(null);
       setPendingResult(null);
+      setSeconds(null);
     },
   });
   const finish = useMutation({
@@ -52,11 +55,23 @@ export default function Practice() {
       return;
     }
 
+    submitResult(nextWrong);
+  }
+
+  function onMatched(mistaken: Question[], elapsed: number) {
+    if (finish.isPending) return;
+    setWrong(mistaken);
+    setSeconds(elapsed);
+    submitResult(mistaken);
+  }
+
+  function submitResult(missed: Question[]) {
+    if (!questions) return;
     const input = {
       mode,
       total: questions.length,
-      correct: questions.length - nextWrong.length,
-      wrongWordIds: nextWrong
+      correct: questions.length - missed.length,
+      wrongWordIds: missed
         .map((question) => question.wordId)
         .filter((wordId): wordId is number => wordId !== null),
     };
@@ -70,6 +85,7 @@ export default function Practice() {
     setWrong([]);
     setResult(null);
     setPendingResult(null);
+    setSeconds(null);
     finish.reset();
   }
 
@@ -79,11 +95,13 @@ export default function Practice() {
         total={questions.length}
         wrong={wrong}
         xp={result.xp}
+        seconds={seconds}
         onRetryWrong={() => {
           setQuestions(wrong);
           setIndex(0);
           setWrong([]);
           setResult(null);
+          setSeconds(null);
         }}
         onRestart={restart}
       />
@@ -108,7 +126,9 @@ export default function Practice() {
             </button>
           </div>
         )}
-        {questions[index] && (
+        {mode === 'match' ? (
+          <MatchBoard key={questions.map((question) => question.key).join('|')} questions={questions} onFinish={onMatched} />
+        ) : questions[index] && (
           <QuestionView
             key={questions[index].key}
             question={questions[index]}

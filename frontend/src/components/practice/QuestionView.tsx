@@ -1,6 +1,7 @@
 import ChoiceQuestion from './ChoiceQuestion.tsx';
 import ClozeQuestion from './ClozeQuestion.tsx';
 import ListenQuestion from './ListenQuestion.tsx';
+import SpellingQuestion from './SpellingQuestion.tsx';
 import type { Question } from '../../types/practice.ts';
 
 interface Props {
@@ -24,6 +25,7 @@ export default function QuestionView({ question, index, total, onAnswered }: Pro
       {question.mode === 'choice' && <ChoiceQuestion question={question} onAnswered={onAnswered} />}
       {question.mode === 'cloze' && <ClozeQuestion question={question} onAnswered={onAnswered} />}
       {question.mode === 'listen' && <ListenQuestion question={question} onAnswered={onAnswered} />}
+      {question.mode === 'spelling' && <SpellingQuestion question={question} onAnswered={onAnswered} />}
     </div>
   );
 }

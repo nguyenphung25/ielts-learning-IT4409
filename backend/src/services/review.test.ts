@@ -5,7 +5,9 @@ process.env.DB_PATH = ':memory:';
 
 const { migrate } = await import('../db/migrate.ts');
 const { run, get } = await import('../db/index.ts');
-const { grade, countDue, dueCards, formatInterval, hardWords, NEW_PER_DAY } = await import('./review.ts');
+const {
+  grade, countDue, dueCards, formatInterval, hardWords, NEW_PER_DAY, undoLastReview, resetWordProgress,
+} = await import('./review.ts');
 const { localDay } = await import('../lib/time.ts');
 
 migrate();
@@ -81,6 +83,49 @@ test('truy vấn ôn tập luôn giới hạn vào đúng tài khoản', () => {
   assert.throws(() => grade(otherUserId, wordId, 3), /Không tìm thấy từ/);
   assert.equal(dueCards(otherUserId).dueCount, 0);
   assert.equal(hardWords(otherUserId).length, 0);
+});
+
+const fsrsColumns = `due, stability, difficulty, elapsed_days, scheduled_days,
+  learning_steps, reps, lapses, state, last_review`;
+const fsrsOf = (wordId: number) => get(`SELECT ${fsrsColumns} FROM words WHERE id = ?`, wordId);
+const logCount = (wordId: number) =>
+  get<{ n: number }>('SELECT COUNT(*) AS n FROM review_logs WHERE word_id = ?', wordId)?.n;
+
+test('hoàn tác khôi phục đúng trạng thái FSRS, xoá log, trả lại XP và cách ly tài khoản', () => {
+  const userId = createUser();
+  const otherUserId = createUser();
+  const wordId = addWord(userId, 'gamma');
+  grade(userId, wordId, 3, new Date('2026-12-01T08:00:00Z'));
+  const before = fsrsOf(wordId);
+  grade(userId, wordId, 1, new Date('2026-12-05T08:00:00Z'));
+
+  assert.throws(() => undoLastReview(otherUserId), /Không có lượt ôn gần đây/);
+  assert.equal(logCount(wordId), 2);
+
+  assert.equal(undoLastReview(userId).card.id, wordId);
+  assert.deepEqual(fsrsOf(wordId), before);
+  assert.equal(logCount(wordId), 1);
+  assert.equal(get<{ n: number }>('SELECT SUM(xp) AS n FROM activity WHERE user_id = ?', userId)?.n, 2);
+
+  undoLastReview(userId);
+  assert.equal(logCount(wordId), 0);
+  assert.throws(() => undoLastReview(userId), /Không có lượt ôn gần đây/);
+});
+
+test('đặt lại tiến độ đưa thẻ về trạng thái mới và chặn tài khoản khác', () => {
+  const userId = createUser();
+  const wordId = addWord(userId, 'delta');
+  grade(userId, wordId, 3);
+  run('UPDATE words SET known = 1 WHERE id = ?', wordId);
+
+  assert.throws(() => resetWordProgress(createUser(), wordId), /Không tìm thấy từ/);
+  resetWordProgress(userId, wordId);
+  const row = get<Record<string, unknown>>('SELECT * FROM words WHERE id = ?', wordId)!;
+  for (const key of [
+    'state', 'reps', 'lapses', 'stability', 'difficulty', 'elapsed_days', 'scheduled_days', 'learning_steps', 'known',
+  ]) assert.equal(row[key], 0, key);
+  assert.equal(row.last_review, null);
+  assert.throws(() => undoLastReview(userId), /Không có lượt ôn gần đây/);
 });
 
 test('định dạng thời gian và tính đầu ngày theo giờ Việt Nam', () => {

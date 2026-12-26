@@ -13,6 +13,16 @@ reviewRouter.get('/review/hard', (_req, res) => {
   res.json({ cards: review.hardWords(uid(res)) });
 });
 
+// Phải đăng ký trước '/review/:wordId' để 'undo' không bị hiểu là mã từ
+reviewRouter.post('/review/undo', (_req, res) => {
+  res.json(review.undoLastReview(uid(res)));
+});
+
+reviewRouter.post('/review/:wordId/reset', (req, res) => {
+  const wordId = z.coerce.number().int().positive().parse(req.params.wordId);
+  res.json(review.resetWordProgress(uid(res), wordId));
+});
+
 reviewRouter.post('/review/:wordId', (req, res) => {
   const wordId = z.coerce.number().int().positive().parse(req.params.wordId);
   const { rating } = z.object({

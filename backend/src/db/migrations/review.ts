@@ -19,4 +19,10 @@ export const review: Migration[] = [
       CREATE INDEX idx_review_logs_user_new ON review_logs(user_id, state_before, reviewed_at);
     `,
   },
+  {
+    id: 'review-002',
+    sql: `
+      ALTER TABLE review_logs ADD COLUMN prev_state_json TEXT;
+    `,
+  },
 ];

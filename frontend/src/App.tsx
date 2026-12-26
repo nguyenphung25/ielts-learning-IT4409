@@ -10,7 +10,7 @@ import Admin from './pages/Admin.tsx';
 import Auth from './pages/Auth.tsx';
 
 // Các trang được ghép từ nhánh riêng, không tạo tệp trùng đường dẫn khi hợp nhất.
-const pages = import.meta.glob<ComponentType>('./pages/{Explore,Watch,Library,Channel,Notebook,Review,Practice,Topics,TopicDetail,Fluency,Progress,Settings,Glossary}.tsx',
+const pages = import.meta.glob<ComponentType>('./pages/{Explore,Watch,Library,Channel,Notebook,Review,Practice,Topics,TopicDetail,Fluency,Progress,Settings,Glossary,Placement,WordProfile,Upgrades}.tsx',
   { eager: true, import: 'default' });
 
 function feature(name: string, title: string) {
@@ -46,6 +46,9 @@ export default function App() {
         <Route path="progress" element={feature('Progress', 'Tiến độ học tập')} />
         <Route path="settings" element={feature('Settings', 'Cài đặt')} />
         <Route path="glossary" element={feature('Glossary', 'Thuật ngữ học tập')} />
+        <Route path="practice/upgrades" element={feature('Upgrades', 'Nâng band từ cơ bản')} />
+        <Route path="placement" element={feature('Placement', 'Ước lượng vốn từ')} />
+        <Route path="profile/:term" element={feature('WordProfile', 'Hồ sơ từ')} />
         {user.role === 'admin' && <Route path="admin" element={<Admin />} />}
         <Route path="*" element={<Navigate to="/" replace />} />
       </Route>

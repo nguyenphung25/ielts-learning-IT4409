@@ -16,6 +16,7 @@ import SentenceBar from '../components/video/SentenceBar.tsx';
 import { DictationPanel, ShadowingPanel, WordPopover } from '../components/video/slots.ts';
 import Transcript from '../components/video/Transcript.tsx';
 import NotesPanel from '../components/video/NotesPanel.tsx';
+import DifficultyPanel from '../components/video/DifficultyPanel.tsx';
 import UploadSubtitleModal from '../components/video/UploadSubtitleModal.tsx';
 import type { Sentence, VideoDetail } from '../types/videos.ts';
 import ErrorBox from '../components/ui/ErrorBox.tsx';
@@ -115,6 +116,7 @@ export default function Watch() {
   async function applyUpload(data: VideoDetail) {
     await qc.cancelQueries({ queryKey: ['video', data.video.id] });
     qc.setQueryData(['video', data.video.id], data);
+    void qc.invalidateQueries({ queryKey: ['difficulty', data.video.id] });
     // Phụ đề mới → bỏ câu đang luyện và từ đang tra của phụ đề cũ
     setTab('watch');
     setLocked(0);
@@ -146,6 +148,7 @@ export default function Watch() {
             </div>
           </div>
         )}
+        {sentences.length > 0 && <DifficultyPanel key={id} videoId={id} sentences={sentences} />}
         {bookmark.error && <p className="error text-sm" role="alert">{bookmark.error.message}</p>}
         {q.isLoading && <Spinner />}
         {q.error && (

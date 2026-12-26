@@ -99,7 +99,7 @@ export default function MatchBoard({ questions, onFinish }: Props) {
 
   return (
     <section className="card mx-auto max-w-3xl space-y-4">
-      <p className="muted text-xs font-extrabold tracking-widest">GHÉP CẶP TỪ – NGHĨA</p>
+      <p className="muted text-xs font-extrabold tracking-widest">{questions[0]?.mode === 'synonym' ? 'GHÉP CẶP TỪ ĐỒNG NGHĨA' : 'GHÉP CẶP TỪ – NGHĨA'}</p>
       <div className="flex flex-wrap items-center justify-between gap-2 text-sm font-bold">
         <span className="inline-flex items-center gap-1.5 rounded-full bg-surface-2 px-3 py-1.5 tabular-nums">
           <Timer size={16} className="text-brand-600" /> {seconds} giây

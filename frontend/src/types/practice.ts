@@ -1,4 +1,5 @@
-export type PracticeMode = 'choice' | 'cloze' | 'listen' | 'spelling' | 'match';
+export type PracticeMode = 'choice' | 'cloze' | 'listen' | 'spelling' | 'match'
+  | 'collocation' | 'wordform' | 'synonym' | 'upgrade' | 'mixed';
 export type NotebookFilter = 'all' | 'learning' | 'hard' | 'new';
 
 export interface Question {
@@ -12,6 +13,7 @@ export interface Question {
   hint: string;
   options: string[];
   answer: string;
+  explain?: string;
 }
 
 export interface TopicSummary {

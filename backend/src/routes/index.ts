@@ -18,7 +18,7 @@ api.use(homeRouter);
 api.use('/admin', adminRouter);
 
 // Gắn các tuyến đã được ghép vào nhánh hiện tại, luôn sau bước xác thực.
-for (const name of ['settings', 'videos', 'words', 'review', 'practice', 'fluency']) {
+for (const name of ['settings', 'videos', 'words', 'review', 'practice', 'fluency', 'placement', 'difficulty', 'profile']) {
   const routes = await optionalModule<Record<string, Router>>(`routes/${name}`);
   if (routes) api.use(routes[`${name}Router`]);
 }

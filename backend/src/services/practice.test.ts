@@ -122,3 +122,59 @@ test('bộ lọc sổ từ theo từ hay quên và từ mới', () => {
   assert.deepEqual(words('learning'), ['hard', 'learning']);
   assert.deepEqual(words(), ['fresh', 'hard', 'learning']);
 });
+
+const family = ['decide', 'happy', 'quick', 'begin', 'house', 'choose'].map((word, index) => ({
+  ...items[0],
+  wordId: index + 1,
+  word,
+  meaningVi: `meaning ${word}`,
+  sentence: `We can ${word} together after the meeting.`,
+}));
+
+test('collocation: dùng được khi sổ trống, ưu tiên từ đang học, có giải thích', () => {
+  const questions = buildQuestions([], 'collocation', 5);
+  assert.equal(questions.length, 5);
+  for (const question of questions) {
+    assert.match(question.prompt, /____/);
+    assert.equal(new Set(question.options).size, 4);
+    assert.ok(question.options.includes(question.answer));
+    assert.ok(question.explain);
+  }
+  const [first] = buildQuestions([{ ...items[0], word: 'make' }], 'collocation', 1);
+  assert.equal(first.answer, 'make');
+  assert.equal(first.wordId, 1);
+});
+
+test('nâng cấp từ: bốn lựa chọn, câu đánh dấu từ cơ bản', () => {
+  for (const question of buildQuestions([], 'upgrade', 30)) {
+    assert.match(question.prompt, /\[\[.+\]\]/);
+    assert.equal(new Set(question.options).size, 4);
+    assert.ok(question.options.includes(question.answer));
+  }
+});
+
+test('dạng từ: đáp án thuộc họ từ và bị che trong câu', () => {
+  const questions = buildQuestions(family, 'wordform', 4);
+  assert.ok(questions.length > 0);
+  for (const question of questions) {
+    assert.match(question.prompt, /____/);
+    assert.equal(makeCloze(question.prompt, question.answer), null);
+    assert.match(question.hint, /Dạng đúng của/);
+  }
+});
+
+test('đồng nghĩa: cặp không trùng, thiếu từ thì báo lỗi', () => {
+  const questions = buildQuestions(family, 'synonym', 6);
+  assert.ok(questions.length >= 4);
+  assert.equal(new Set(questions.map((question) => question.answer)).size, questions.length);
+  for (const question of questions) assert.notEqual(question.answer, question.word);
+  assert.throws(() => buildQuestions(family.slice(0, 2), 'synonym'), /đồng nghĩa/);
+});
+
+test('trộn: nhiều dạng, key không trùng, sổ trống vẫn luyện được', () => {
+  const questions = buildQuestions(items, 'mixed', 10);
+  assert.equal(questions.length, 10);
+  assert.ok(new Set(questions.map((question) => question.mode)).size >= 3);
+  assert.equal(new Set(questions.map((question) => question.key)).size, 10);
+  assert.ok(buildQuestions([], 'mixed', 6).every((question) => ['collocation', 'upgrade'].includes(question.mode)));
+});

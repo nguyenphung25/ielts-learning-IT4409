@@ -1,6 +1,7 @@
 import ChoiceQuestion from './ChoiceQuestion.tsx';
 import ClozeQuestion from './ClozeQuestion.tsx';
 import ListenQuestion from './ListenQuestion.tsx';
+import SentenceChoiceQuestion from './SentenceChoiceQuestion.tsx';
 import SpellingQuestion from './SpellingQuestion.tsx';
 import type { Question } from '../../types/practice.ts';
 
@@ -35,7 +36,8 @@ export default function QuestionView({ question, index, total, onAnswered }: Pro
         {question.mode === 'choice' && <ChoiceQuestion question={question} onAnswered={onAnswered} />}
         {question.mode === 'cloze' && <ClozeQuestion question={question} onAnswered={onAnswered} />}
         {question.mode === 'listen' && <ListenQuestion question={question} onAnswered={onAnswered} />}
-        {question.mode === 'spelling' && <SpellingQuestion question={question} onAnswered={onAnswered} />}
+        {(question.mode === 'spelling' || question.mode === 'wordform') && <SpellingQuestion question={question} onAnswered={onAnswered} />}
+        {(question.mode === 'collocation' || question.mode === 'upgrade') && <SentenceChoiceQuestion question={question} onAnswered={onAnswered} />}
       </div>
     </div>
   );

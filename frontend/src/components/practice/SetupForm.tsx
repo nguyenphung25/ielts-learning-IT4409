@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { useSearchParams } from 'react-router';
+import { Link, useSearchParams } from 'react-router';
 import { Check } from 'lucide-react';
 import { getTopics } from '../../api/practice.ts';
 import { cn } from '../../lib/cn.ts';
@@ -19,6 +19,11 @@ const modes: Array<{ value: PracticeMode; title: string; description: string; em
   { value: 'listen', title: 'Nghe & gõ', description: 'Nghe phát âm rồi nhập từ', emoji: '🎧', tone: 'from-sky-100 dark:from-sky-500/25' },
   { value: 'spelling', title: 'Gõ chính tả', description: 'Đọc nghĩa rồi viết đúng từ', emoji: '✍️', tone: 'from-rose-100 dark:from-rose-500/25' },
   { value: 'match', title: 'Ghép cặp Từ – Nghĩa', description: 'Nối từ với nghĩa càng nhanh càng tốt', emoji: '🃏', tone: 'from-emerald-100 dark:from-emerald-500/25' },
+  { value: 'collocation', title: 'Collocation', description: 'Chọn từ đi cùng tự nhiên nhất', emoji: '🔗', tone: 'from-brand-100 dark:from-brand-500/25' },
+  { value: 'wordform', title: 'Dạng từ', description: 'Điền đúng dạng trong họ từ', emoji: '🌱', tone: 'from-emerald-100 dark:from-emerald-500/25' },
+  { value: 'synonym', title: 'Ghép từ đồng nghĩa', description: 'Nối từ với từ cùng nghĩa', emoji: '🔁', tone: 'from-sky-100 dark:from-sky-500/25' },
+  { value: 'upgrade', title: 'Nâng band', description: 'Thay từ cơ bản bằng từ hay hơn', emoji: '🚀', tone: 'from-amber-100 dark:from-amber-500/25' },
+  { value: 'mixed', title: 'Trộn tổng hợp', description: 'Nhiều dạng bài xen kẽ', emoji: '🎲', tone: 'from-rose-100 dark:from-rose-500/25' },
 ];
 
 const sources = [
@@ -54,11 +59,13 @@ export default function SetupForm({ onStart, pending, error }: SetupFormProps) {
     searchParams.get('source') === 'topic' || searchParams.has('topic') ? 'topic' : 'notebook',
   );
   const [topicSlug, setTopicSlug] = useState(searchParams.get('topic') ?? '');
-  const [mode, setMode] = useState<PracticeMode>('choice');
+  const [mode, setMode] = useState<PracticeMode>(
+    () => modes.find((item) => item.value === searchParams.get('mode'))?.value ?? 'choice',
+  );
   const [count, setCount] = useState(10);
   const [filter, setFilter] = useState<NotebookFilter>('all');
   const [pairs, setPairs] = useState(6);
-  const isMatch = mode === 'match';
+  const isMatch = mode === 'match' || mode === 'synonym';
   const topics = useQuery({
     queryKey: ['topics'],
     queryFn: getTopics,
@@ -106,6 +113,7 @@ export default function SetupForm({ onStart, pending, error }: SetupFormProps) {
             );
           })}
         </div>
+        <Link to="/practice/upgrades" className="inline-block text-sm font-bold text-brand-600">Xem danh sách từ nâng band →</Link>
       </fieldset>
 
       <div className="card space-y-5">

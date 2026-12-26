@@ -54,7 +54,7 @@ export function OptionGrid({ question, selected, onSelect }: { question: Questio
   );
 }
 
-export function Feedback({ correct, answer, onNext }: { correct: boolean; answer: string; onNext: () => void }) {
+export function Feedback({ correct, answer, explain, onNext }: { correct: boolean; answer: string; explain?: string; onNext: () => void }) {
   const nextButton = useRef<HTMLButtonElement>(null);
 
   // Chuyển tiêu điểm sang nút "Tiếp theo" để nhấn Enter là sang câu mới
@@ -71,9 +71,12 @@ export function Feedback({ correct, answer, onNext }: { correct: boolean; answer
           : 'bg-rose-50 text-rose-800 dark:bg-rose-950 dark:text-rose-200',
       )}
     >
-      <p role="status" className="wrap-anywhere font-display font-extrabold">
-        {correct ? 'Chính xác!' : `Chưa đúng — đáp án: ${answer}`}
-      </p>
+      <div className="min-w-0">
+        <p role="status" className="wrap-anywhere font-display font-extrabold">
+          {correct ? 'Chính xác!' : `Chưa đúng — đáp án: ${answer}`}
+        </p>
+        {explain && <p className="mt-1 whitespace-pre-line text-sm">{explain}</p>}
+      </div>
       <button ref={nextButton} className="btn-primary" type="button" onClick={onNext}>Tiếp theo</button>
     </div>
   );

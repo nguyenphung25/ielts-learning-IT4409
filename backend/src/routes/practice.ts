@@ -3,11 +3,11 @@ import { z } from 'zod';
 import { uid } from '../lib/auth.ts';
 import { HttpError } from '../lib/errors.ts';
 import { addXp, XP } from '../services/activity.ts';
-import { buildQuestions, loadItems } from '../services/practice.ts';
+import { buildQuestions, loadItems, PRACTICE_MODES } from '../services/practice.ts';
 
 export const practiceRouter = Router();
 
-const modeSchema = z.enum(['choice', 'cloze', 'listen', 'spelling', 'match']);
+const modeSchema = z.enum(PRACTICE_MODES);
 
 practiceRouter.post('/practice/session', (req, res) => {
   const body = z.object({

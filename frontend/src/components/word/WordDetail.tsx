@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Trash2, Volume2 } from 'lucide-react';
 import { toast } from 'sonner';
+import { Link } from 'react-router';
 import { deleteWord, updateWord } from '../../api/words.ts';
 import { speak } from '../../lib/speak.ts';
 import type { Word } from '../../types/words.ts';
@@ -52,6 +53,10 @@ export default function WordDetail({ word, onClose }: { word: Word; onClose: () 
             <Volume2 size={18} />
           </button>
         </div>
+
+        <Link to={`/profile/${encodeURIComponent(word.word)}`} className="inline-block text-sm font-bold text-brand-600">
+          Xem hồ sơ từ →
+        </Link>
 
         {word.definition && <p className="text-sm text-muted">{word.definition}</p>}
 

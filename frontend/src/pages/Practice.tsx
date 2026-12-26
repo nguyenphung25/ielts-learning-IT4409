@@ -128,7 +128,7 @@ export default function Practice() {
             </button>
           </div>
         )}
-        {mode === 'match' ? (
+        {mode === 'match' || mode === 'synonym' ? (
           <MatchBoard key={questions.map((question) => question.key).join('|')} questions={questions} onFinish={onMatched} />
         ) : questions[index] && (
           <QuestionView

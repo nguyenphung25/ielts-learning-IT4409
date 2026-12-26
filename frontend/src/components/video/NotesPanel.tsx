@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Trash2 } from 'lucide-react';
+import { NotebookPen, Trash2 } from 'lucide-react';
+import { toast } from 'sonner';
 import { addNote, deleteNote, getNotes } from '../../api/videos.ts';
 import type { PlayerControls } from '../../types/videos.ts';
 import ErrorBox from '../ui/ErrorBox.tsx';
@@ -28,10 +29,16 @@ export default function NotesPanel({ videoId, time, player }: {
     onSuccess: () => {
       setContent('');
       setAt(null);
+      toast.success('Đã thêm ghi chú');
       return refresh();
     },
   });
-  const remove = useMutation({ mutationFn: (noteId: number) => deleteNote(videoId, noteId), onSuccess: refresh });
+  const remove = useMutation({ mutationFn: (noteId: number) => deleteNote(videoId, noteId),
+    onSuccess: () => {
+      toast.success('Đã xoá ghi chú');
+      return refresh();
+    },
+  });
   const error = add.error ?? remove.error;
 
   function submit(e: FormEvent) {
@@ -40,7 +47,7 @@ export default function NotesPanel({ videoId, time, player }: {
   }
 
   return (
-    <section className="card space-y-3" aria-label="Ghi chú">
+    <section className="space-y-3 p-3" aria-label="Ghi chú">
       <form onSubmit={submit} className="space-y-2">
         <textarea
           className="input"
@@ -56,7 +63,8 @@ export default function NotesPanel({ videoId, time, player }: {
           placeholder="Ghi lại từ mới, cấu trúc hay…"
           aria-label="Nội dung ghi chú"
         />
-        <button className="btn-primary" disabled={!content.trim() || add.isPending}>
+        <button className="btn-primary w-full" disabled={!content.trim() || add.isPending}>
+          <NotebookPen size={16} aria-hidden="true" />
           Thêm ghi chú tại {fmtTime(noteTime)}
         </button>
       </form>
@@ -66,7 +74,7 @@ export default function NotesPanel({ videoId, time, player }: {
       {notes.data && !notes.data.items.length && <p className="muted text-sm">Chưa có ghi chú nào cho video này.</p>}
       <ul className="space-y-2">
         {notes.data?.items.map((n) => (
-          <li key={n.id} className="flex items-start gap-2">
+          <li key={n.id} className="flex items-start gap-2 rounded-xl border border-line p-2">
             <button type="button" className="btn-ghost shrink-0 text-sm" title="Tua tới mốc này"
               onClick={() => player.seek(n.timeSec)}>
               {fmtTime(n.timeSec)}

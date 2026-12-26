@@ -25,7 +25,7 @@ export default function PlayerControlsBar({
           disabled={current <= 0} aria-label="Câu trước" title="Câu trước (←)">
           <SkipBack size={18} />
         </button>
-        <button type="button" className="btn-primary px-3" onClick={() => (playing ? controls.pause() : controls.play())}
+        <button type="button" className="btn-primary size-12 rounded-full px-0" onClick={() => (playing ? controls.pause() : controls.play())}
           aria-label={playing ? 'Tạm dừng' : 'Phát'} title="Phát / dừng (Space)">
           {playing ? <Pause size={18} /> : <Play size={18} />}
         </button>
@@ -45,11 +45,11 @@ export default function PlayerControlsBar({
         Tự dừng sau mỗi câu
       </label>
 
-      <div className="flex items-center gap-1" role="group" aria-label="Tốc độ phát">
+      <div className="flex items-center gap-1 rounded-xl bg-surface-2 p-1" role="group" aria-label="Tốc độ phát">
         {RATES.map((r) => (
           <button key={r} type="button" onClick={() => controls.setRate(r)} aria-pressed={rate === r}
             className={`rounded-lg px-2 py-1 text-sm font-bold ${
-              rate === r ? 'bg-brand-600 text-white' : 'hover:bg-slate-100 dark:hover:bg-slate-800'
+              rate === r ? 'bg-brand text-white' : 'text-ink hover:bg-surface-3'
             }`}>
             {r}×
           </button>

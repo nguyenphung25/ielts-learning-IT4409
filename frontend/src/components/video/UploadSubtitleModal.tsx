@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { useMutation } from '@tanstack/react-query';
+import { toast } from 'sonner';
 import { uploadTranscript } from '../../api/videos.ts';
 import type { VideoDetail } from '../../types/videos.ts';
 import Modal from '../ui/Modal.tsx';
@@ -15,7 +16,12 @@ export default function UploadSubtitleModal({ videoId, onClose, onUploaded }: {
 }) {
   const [content, setContent] = useState('');
   const [fileError, setFileError] = useState('');
-  const upload = useMutation({ mutationFn: () => uploadTranscript(videoId, content), onSuccess: onUploaded });
+  const upload = useMutation({ mutationFn: () => uploadTranscript(videoId, content),
+    onSuccess: (data) => {
+      toast.success('Đã tải phụ đề lên');
+      onUploaded(data);
+    },
+  });
   const error = fileError || upload.error?.message;
 
   async function pickFile(file: File | undefined) {

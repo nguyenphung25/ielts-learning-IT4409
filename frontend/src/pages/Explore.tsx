@@ -2,10 +2,12 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Bookmark, BookmarkCheck, Search, Trash2 } from 'lucide-react';
+import { toast } from 'sonner';
+import { cn } from '../lib/cn.ts';
+import { Emoji3D } from '../components/ui/Emoji3D.tsx';
 import { deleteHistory, getHistory, getSaved, parseYouTubeId, searchVideos, setSaved } from '../api/videos.ts';
 import { fmtTime } from '../components/video/timing.ts';
 import VideoCard from '../components/video/VideoCard.tsx';
-import Empty from '../components/ui/Empty.tsx';
 import ErrorBox from '../components/ui/ErrorBox.tsx';
 import Spinner from '../components/ui/Spinner.tsx';
 import type { WatchedVideo } from '../types/videos.ts';
@@ -54,7 +56,8 @@ export default function Explore() {
   const change = useMutation({
     mutationFn: ({ v, action }: { v: WatchedVideo; action: 'bookmark' | 'remove' }): Promise<unknown> =>
       action === 'remove' ? deleteHistory(v.id) : setSaved(v, !v.saved),
-    onSuccess: (_, { v }) => {
+    onSuccess: (_, { v, action }) => {
+      toast.success(action === 'remove' ? 'Đã xoá khỏi lịch sử' : v.saved ? 'Đã bỏ lưu video' : 'Đã lưu video');
       qc.invalidateQueries({ queryKey: ['videos', 'history'] });
       qc.invalidateQueries({ queryKey: ['video', v.id] });
     },
@@ -69,32 +72,33 @@ export default function Explore() {
 
   return (
     <div className="space-y-5">
-      <div>
-        <h1 className="text-2xl font-extrabold">Khám phá</h1>
-        <p className="muted">Tìm video tiếng Anh có phụ đề, hoặc dán link YouTube để mở ngay.</p>
-      </div>
+      <header className="relative overflow-hidden rounded-3xl bg-hero px-5 py-7 text-white shadow-glow sm:px-8">
+        <div className="flex items-center gap-3">
+          <h1 className="min-w-0 flex-1 text-2xl font-black sm:text-3xl">Khám phá</h1>
+          <Emoji3D emoji="🎬" size={48} />
+        </div>
+        <p className="mt-1 max-w-xl text-sm text-white/85">Tìm video tiếng Anh có phụ đề, hoặc dán link YouTube để mở ngay.</p>
+        <form onSubmit={submit} className="mt-5 flex max-w-2xl gap-2" role="search">
+          <input
+            className="input"
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            placeholder="Tìm video hoặc dán link YouTube"
+            aria-label="Từ khoá hoặc link YouTube"
+          />
+          <button className="btn-ghost shrink-0" aria-label="Tìm">
+            <Search size={18} />
+          </button>
+        </form>
+      </header>
 
-      <form onSubmit={submit} className="flex gap-2" role="search">
-        <input
-          className="input"
-          value={text}
-          onChange={(e) => setText(e.target.value)}
-          placeholder="Tìm video hoặc dán link YouTube"
-          aria-label="Từ khoá hoặc link YouTube"
-        />
-        <button className="btn-primary shrink-0" aria-label="Tìm">
-          <Search size={18} />
-        </button>
-      </form>
-
-      <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:flex-wrap sm:px-0" aria-label="Chủ đề">
+      <div className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4 py-1 sm:mx-0 sm:px-0" role="group" aria-label="Chủ đề">
         {TOPICS.map(([label, query]) => {
           const active = (params.get('q') ?? '') === query;
           return (
             <button key={label} type="button" aria-pressed={active}
-              className={`min-h-10 shrink-0 rounded-full border px-4 text-sm font-bold transition-colors ${active
-                ? 'border-transparent bg-brand text-white'
-                : 'border-line bg-surface-2 text-ink hover:border-brand-400'}`}
+              className={cn('min-h-10 shrink-0 rounded-xl px-4 text-sm font-bold transition-colors',
+                active ? 'bg-ink text-bg' : 'bg-surface-2 text-ink hover:bg-surface-3')}
               onClick={() => setParams(query ? { q: query } : {})}>
               {label}
             </button>
@@ -114,9 +118,10 @@ export default function Explore() {
           </div>
           {change.error && <p className="error text-sm" role="alert">{change.error.message}</p>}
           {!items.length && (
-            <p className="muted text-sm">
-              {list === 'saved' ? 'Chưa lưu video nào.' : 'Chưa có video đang xem dở.'}
-            </p>
+            <div className="card flex items-center gap-3 p-4">
+              <Emoji3D emoji={list === 'saved' ? '🔖' : '📺'} size={40} />
+              <p className="muted text-sm">{list === 'saved' ? 'Chưa lưu video nào.' : 'Chưa có video đang xem dở.'}</p>
+            </div>
           )}
           {/* Điện thoại: vuốt ngang để không đẩy kết quả tìm kiếm xuống quá xa */}
           <div className="-mx-4 flex snap-x gap-3 overflow-x-auto px-4 pb-2 sm:mx-0 sm:grid sm:grid-cols-2 sm:gap-4 sm:overflow-visible sm:px-0 sm:pb-0 lg:grid-cols-3">
@@ -150,10 +155,16 @@ export default function Explore() {
         </section>
       )}
 
-      <h2 className="font-bold">{params.get('q') ? `Kết quả cho “${q}”` : 'Gợi ý'}</h2>
+      <h2 className="text-lg font-extrabold">{params.get('q') ? `Kết quả cho “${q}”` : 'Gợi ý'}</h2>
       {result.isLoading && <Spinner />}
       {result.error && <ErrorBox error={result.error} onRetry={() => result.refetch()} />}
-      {result.data && !result.data.items.length && <Empty title="Không có video phù hợp" hint="Thử từ khoá khác" />}
+      {result.data && !result.data.items.length && (
+        <div className="card flex flex-col items-center gap-2 py-10 text-center">
+          <Emoji3D emoji="🔎" size={64} />
+          <p className="text-lg font-extrabold">Không có video phù hợp</p>
+          <p className="muted text-sm">Thử từ khoá khác</p>
+        </div>
+      )}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {result.data?.items.map((v) => <VideoCard key={v.id} v={v} />)}
       </div>

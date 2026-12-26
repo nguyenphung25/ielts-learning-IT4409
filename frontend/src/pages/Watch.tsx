@@ -1,7 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, Bookmark, BookmarkCheck, Upload } from 'lucide-react';
+import { ArrowLeft, Bookmark, BookmarkCheck, Captions, Mic, NotebookPen, PenLine, Upload } from 'lucide-react';
+import { toast } from 'sonner';
+import { listWords } from '../api/words.ts';
+import { cn } from '../lib/cn.ts';
 import { getVideo, setSaved } from '../api/videos.ts';
 import { ApiError } from '../lib/api.ts';
 import { useWatchHotkeys } from '../hooks/useWatchHotkeys.ts';
@@ -19,7 +22,9 @@ import ErrorBox from '../components/ui/ErrorBox.tsx';
 import Spinner from '../components/ui/Spinner.tsx';
 
 type Tab = 'watch' | 'shadow' | 'dictation' | 'notes';
-const TABS: [Tab, string][] = [['watch', 'Xem'], ['shadow', 'Shadowing'], ['dictation', 'Chính tả'], ['notes', 'Ghi chú']];
+const TABS: [Tab, string, typeof Mic][] = [
+  ['watch', 'Phụ đề', Captions], ['shadow', 'Shadowing', Mic], ['dictation', 'Chính tả', PenLine], ['notes', 'Ghi chú', NotebookPen],
+];
 const isPractice = (t: Tab) => t === 'shadow' || t === 'dictation';
 
 export default function Watch() {
@@ -49,6 +54,13 @@ export default function Watch() {
   }, [cur, autoPause, practicing, playing, controls, sentences]);
 
   useWatchProgress(id, playing, time, controls);
+
+  // Từ đã lưu → tô màu trong phụ đề
+  const words = useQuery({ queryKey: ['words', 'status-map'], queryFn: () => listWords({}), staleTime: 60_000 });
+  const statuses = useMemo(
+    () => new Map<string, string>(words.data?.items.map((w) => [w.word.toLowerCase(), w.status])),
+    [words.data],
+  );
 
   // /watch/<id>?t=<giây>: mở đúng chỗ (link từ sổ từ, mục Xem tiếp). Mỗi link chỉ tua một lần
   const [params] = useSearchParams();
@@ -95,6 +107,7 @@ export default function Watch() {
     onSuccess: ({ saved }, { video }) => {
       qc.setQueryData<VideoDetail>(['video', video.id], (d) => d && { ...d, saved });
       qc.invalidateQueries({ queryKey: ['videos', 'history'] });
+      toast.success(saved ? 'Đã lưu video' : 'Đã bỏ lưu video');
     },
   });
 
@@ -111,7 +124,7 @@ export default function Watch() {
   }
 
   return (
-    <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_380px]">
+    <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_400px]">
       <div className="min-w-0 space-y-3">
         {/* Luôn render khung video (kể cả khi phụ đề đang tải) để trình phát khởi tạo ngay */}
         <div ref={containerRef} className="aspect-video w-full overflow-hidden rounded-2xl bg-black" />
@@ -120,7 +133,7 @@ export default function Watch() {
 
         {q.data && (
           <div className="flex flex-wrap items-start justify-between gap-2">
-            <h1 className="min-w-0 flex-1 basis-60 text-lg font-extrabold">{q.data.video.title}</h1>
+            <h1 className="min-w-0 flex-1 basis-60 text-lg font-extrabold leading-snug sm:text-xl">{q.data.video.title}</h1>
             <div className="flex flex-wrap gap-2">
               <button type="button" className="btn-ghost text-sm" aria-pressed={q.data.saved}
                 disabled={bookmark.isPending} onClick={() => bookmark.mutate(q.data)}>
@@ -155,6 +168,7 @@ export default function Watch() {
           <SentenceBar
             hidden={tab === 'dictation'}
             sentence={sentences[cur]}
+            statuses={statuses}
             onWord={(word, rect) => {
               controls.pause();
               setPicked({ word, rect, sentence: sentences[cur] });
@@ -175,36 +189,38 @@ export default function Watch() {
           </p>
         )}
 
+      </div>
+      <aside className="min-w-0 lg:sticky lg:top-20 lg:self-start">
         {sentences[cur] && (
-          <>
-            <div className="flex flex-wrap gap-2" role="tablist" aria-label="Chế độ học">
-              {TABS.map(([t, label]) => (
-                <button key={t} type="button" role="tab" aria-selected={tab === t}
-                  className={tab === t ? 'btn-primary' : 'btn-ghost'} onClick={() => switchTab(t)}>
+          <div className="card flex max-h-[70vh] flex-col overflow-hidden p-0 lg:h-[calc(100dvh-6.5rem)] lg:max-h-none">
+            <div className="flex shrink-0 border-b border-line" role="tablist" aria-label="Chế độ học">
+              {TABS.map(([t, label, Icon]) => (
+                <button key={t} type="button" role="tab" aria-selected={tab === t} onClick={() => switchTab(t)}
+                  className={cn('flex min-w-0 flex-1 flex-col items-center gap-0.5 border-b-2 px-1 py-2 text-xs font-bold transition-colors',
+                    tab === t
+                      ? 'border-brand-600 text-brand-700 dark:border-brand-300 dark:text-brand-300'
+                      : 'border-transparent text-muted hover:bg-surface-2 hover:text-ink')}>
+                  <Icon size={18} aria-hidden="true" />
                   {label}
                 </button>
               ))}
             </div>
-            {/* key = số câu: đổi câu thì tạo bảng mới, không giữ kết quả của câu cũ */}
-            {tab === 'shadow' && (
-              <ShadowingPanel key={cur} videoId={id} sentence={sentences[cur]} player={controls} />
+            {tab === 'watch' ? (
+              <Transcript sentences={sentences} current={cur} statuses={statuses} onPick={(s) => jumpTo(s.i)} />
+            ) : (
+              <div role="tabpanel" className="min-h-0 flex-1 overflow-y-auto">
+                {/* key = số câu: đổi câu thì tạo bảng mới, không giữ kết quả của câu cũ */}
+                {tab === 'shadow' && (
+                  <ShadowingPanel key={cur} videoId={id} sentence={sentences[cur]} player={controls} />
+                )}
+                {tab === 'dictation' && (
+                  <DictationPanel key={cur} videoId={id} sentence={sentences[cur]} player={controls}
+                    onNext={() => jumpTo(Math.min(cur + 1, sentences.length - 1))} />
+                )}
+                {tab === 'notes' && <NotesPanel key={id} videoId={id} time={time} player={controls} />}
+              </div>
             )}
-            {tab === 'dictation' && (
-              <DictationPanel key={cur} videoId={id} sentence={sentences[cur]} player={controls}
-                onNext={() => jumpTo(Math.min(cur + 1, sentences.length - 1))} />
-            )}
-            {tab === 'notes' && <NotesPanel key={id} videoId={id} time={time} player={controls} />}
-          </>
-        )}
-      </div>
-      <aside className="min-w-0 lg:sticky lg:top-20 lg:self-start">
-        {sentences.length > 0 && (
-          <Transcript
-            sentences={sentences}
-            current={cur}
-            hidden={tab === 'dictation'}
-            onPick={(s) => jumpTo(s.i)}
-          />
+          </div>
         )}
       </aside>
       {uploading && (

@@ -7,8 +7,10 @@ import type { Sentence } from '../../types/videos.ts';
 /** Bỏ dấu câu đầu/cuối: "papers." → "papers", giữ nháy giữa từ: "don't" */
 export const cleanWord = (t: string) => t.replace(/^[^\p{L}\p{N}']+|[^\p{L}\p{N}']+$/gu, '').replace(/^'+|'+$/g, '');
 
-export default function SentenceBar({ sentence, onWord, hidden }: {
+export default function SentenceBar({ sentence, statuses, onWord, hidden }: {
   sentence: Sentence;
+  /** Từ đã lưu (chữ thường) → trạng thái học */
+  statuses?: ReadonlyMap<string, string>;
   onWord: (word: string, rect: DOMRect) => void;
   /** Che câu (tab Chính tả) để không lộ đáp án */
   hidden?: boolean;
@@ -30,7 +32,7 @@ export default function SentenceBar({ sentence, onWord, hidden }: {
 
   if (hidden) {
     return (
-      <p className="card muted text-center text-lg">Câu đang phát được ẩn — nghe và gõ lại ở bảng bên dưới.</p>
+      <p className="card muted text-center text-lg">Câu đang phát được ẩn — nghe và gõ lại ở tab Chính tả.</p>
     );
   }
   return (
@@ -44,7 +46,8 @@ export default function SentenceBar({ sentence, onWord, hidden }: {
               <button
                 type="button"
                 title={`Tra từ “${w}”`}
-                className="rounded px-0.5 hover:bg-yellow-200 focus-visible:bg-yellow-200 dark:hover:bg-yellow-700 dark:focus-visible:bg-yellow-700"
+                className="word-token"
+                data-status={statuses?.get(w.toLowerCase())}
                 onClick={(e) => onWord(w, e.currentTarget.getBoundingClientRect())}
               >
                 {tok}
@@ -61,7 +64,7 @@ export default function SentenceBar({ sentence, onWord, hidden }: {
       <button
         type="button"
         aria-pressed={showVi}
-        className="muted inline-flex min-h-9 items-center gap-1.5 rounded-lg px-2 text-sm font-bold hover:bg-slate-100 dark:hover:bg-slate-800"
+        className="muted inline-flex min-h-9 items-center gap-1.5 rounded-lg px-2 text-sm font-bold hover:bg-surface-2"
         onClick={() => setShowVi((v) => !v)}
       >
         <Languages size={16} /> {showVi ? 'Ẩn bản dịch' : 'Dịch câu'}

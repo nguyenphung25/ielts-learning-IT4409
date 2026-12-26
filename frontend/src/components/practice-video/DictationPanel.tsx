@@ -1,4 +1,6 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { toast } from 'sonner';
+import { Term } from '../ui/Term.tsx';
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { sendDictation } from '../../api/speaking.ts';
 import { diffWords, type DiffResult } from '../../lib/diff.ts';
@@ -13,7 +15,10 @@ function DictationAttempt({ videoId, sentence, player, onNext }: DictationPanelP
   const client = useQueryClient();
   const submit = useMutation({
     mutationFn: sendDictation,
-    onSuccess: ({ xp }) => { if (xp) return client.invalidateQueries({ queryKey: ['home'] }); },
+    onSuccess: ({ xp }, { score }) => {
+      toast.success(`Chính tả: ${Math.round(score * 100)}%${xp ? ` · +${xp} XP` : ''}`);
+      if (xp) return client.invalidateQueries({ queryKey: ['home'] });
+    },
   });
 
   useEffect(() => () => slowPlayer.current?.setRate(1), []);
@@ -37,8 +42,8 @@ function DictationAttempt({ videoId, sentence, player, onNext }: DictationPanelP
   }
 
   return (
-    <section className="card space-y-3 p-4" aria-label="Chép chính tả">
-      <p className="font-medium">Chép chính tả câu {sentence.i + 1}</p>
+    <section className="space-y-3 p-4" aria-label="Chép chính tả">
+      <h2 className="flex items-center gap-1 text-sm font-extrabold">Chép chính tả câu {sentence.i + 1} <Term k="dictation" icon /></h2>
       <div className="flex flex-wrap gap-2">
         <button type="button" className="btn-ghost" onClick={() => play(1)}>Nghe câu</button>
         <button type="button" className="btn-ghost" onClick={() => play(0.75)}>Nghe chậm 0,75×</button>
@@ -69,7 +74,7 @@ function DictationAttempt({ videoId, sentence, player, onNext }: DictationPanelP
           {!!submit.data?.xp && <p>+{submit.data.xp} XP</p>}
         </div>
       )}
-      {submit.isError && <p role="alert" className="text-red-700">Chưa gửi được kết quả chép chính tả.</p>}
+      {submit.isError && <p role="alert" className="error text-sm">Chưa gửi được kết quả chép chính tả.</p>}
     </section>
   );
 }

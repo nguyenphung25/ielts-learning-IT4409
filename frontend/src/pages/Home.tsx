@@ -2,17 +2,19 @@ import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router';
 import {
-  ArrowRight, BookOpenText, CheckCircle2, Circle, Dumbbell, Layers, Mic, RotateCcw, Shapes, Target, Video,
+  ArrowRight, BookOpenText, CheckCircle2, Circle, Dumbbell, Layers, Mic, Play, RotateCcw, Shapes, Target, Video,
 } from 'lucide-react';
 import { api } from '../lib/api.ts';
+import { getHistory } from '../api/videos.ts';
+import { cn } from '../lib/cn.ts';
+import { fmtTime } from '../components/video/timing.ts';
+import { Emoji3D } from '../components/ui/Emoji3D.tsx';
+import { Term } from '../components/ui/Term.tsx';
+import type { WatchedVideo } from '../types/videos.ts';
 import type { HomeSummary } from '../types/home.ts';
 import { useAuth } from '../hooks/useAuth.ts';
 import Spinner from '../components/ui/Spinner.tsx';
 import ErrorBox from '../components/ui/ErrorBox.tsx';
-
-function Emoji({ code, className }: { code: string; className: string }) {
-  return <img src={`/emoji3d/${code}.webp`} alt="" aria-hidden="true" draggable={false} className={`select-none object-contain ${className}`} />;
-}
 
 function greeting() {
   const hour = new Date().getHours();
@@ -53,24 +55,26 @@ function Hero({ data, name }: { data: HomeSummary; name?: string }) {
           <p className="text-sm font-semibold wrap-anywhere text-white/80">{greeting()}{name ? `, ${name}` : ''} 👋</p>
           <h1 className="mt-1 text-2xl font-extrabold leading-tight text-balance sm:text-3xl">
             {studied ? 'Tuyệt vời! Hôm nay bạn đã học rồi' : data.streak > 0 ? `Giữ chuỗi ${data.streak} ngày nhé!` : 'Bắt đầu chuỗi học đầu tiên nào!'}
-            {studied && <Emoji code="1f389" className="ml-2 inline size-7 align-[-0.2em]" />}
+            {studied && <Emoji3D emoji="🎉" size={28} className="ml-2 align-[-0.2em]" />}
           </h1>
           <p className="mt-1.5 text-sm text-white/85">
             {data.dueCount ? `Bạn có ${data.dueCount} thẻ đến hạn ôn tập.` : 'Bạn chưa có thẻ nào đến hạn ôn tập.'}
           </p>
           <ul className="mt-4 flex flex-wrap gap-2.5">
             <li className={PILL}>
-              <Emoji code="1f525" className={`size-6 origin-bottom ${studied ? 'animate-flicker' : 'opacity-70 grayscale'}`} />
+              <Emoji3D emoji="🔥" size={24} className={cn('origin-bottom', studied ? 'animate-flicker' : 'opacity-70 grayscale')} />
               {data.streak} ngày liên tiếp
             </li>
-            <li className={PILL}><Emoji code="1f3c6" className="size-6" />Cấp {data.level} · {data.xpTotal} XP</li>
-            <li className={PILL}><Emoji code="1f4da" className="size-6" />{data.vocabStats.total} từ đã lưu ({data.vocabStats.known} đã thuộc)</li>
+            <li className={PILL}><Emoji3D emoji="🏆" size={24} />Cấp {data.level} · {data.xpTotal} XP</li>
+            <li className={PILL}><Emoji3D emoji="📚" size={24} />{data.vocabStats.total} từ đã lưu ({data.vocabStats.known} đã thuộc)</li>
           </ul>
           <p className="mt-3 text-xs font-semibold text-white/75">Còn {data.needed - data.current} XP để lên cấp {data.level + 1}</p>
         </div>
         <div className="flex items-center gap-3">
           <GoalRing xp={data.xpToday} goal={data.dailyGoal} />
-          <p className="max-w-24 text-sm font-semibold leading-snug text-white/85">Mục tiêu hôm nay</p>
+          <p className="flex max-w-28 items-center gap-1 text-sm font-semibold leading-snug text-white/85">
+            Mục tiêu hôm nay <Term k="xp" icon className="text-white/80 hover:bg-white/20 hover:text-white dark:hover:text-white" />
+          </p>
         </div>
       </div>
     </header>
@@ -79,26 +83,26 @@ function Hero({ data, name }: { data: HomeSummary; name?: string }) {
 
 const ACTIONS = [
   {
-    to: '/review', title: 'Ôn tập thẻ', desc: 'Ôn lại đúng lúc sắp quên', icon: Layers, emoji: '1f5c2',
+    to: '/review', title: 'Ôn tập thẻ', desc: 'Ôn lại đúng lúc sắp quên', icon: Layers, emoji: '🗂️',
     tint: 'from-brand-100 dark:from-brand-500/20', chip: 'bg-brand-500/12 text-brand-700 dark:text-brand-300',
   },
   {
-    to: '/explore', title: 'Xem & shadowing', desc: 'Học qua video YouTube', icon: Video, emoji: '1f3ac',
+    to: '/explore', title: 'Xem & shadowing', desc: 'Học qua video YouTube', icon: Video, emoji: '🎬',
     tint: 'from-rose-100 dark:from-rose-500/20', chip: 'bg-rose-500/12 text-rose-700 dark:text-rose-300',
   },
   {
-    to: '/practice', title: 'Luyện tập 5 chế độ', desc: 'Trắc nghiệm, chính tả, ghép cặp…', icon: Target, emoji: '1f3af',
+    to: '/practice', title: 'Luyện tập 5 chế độ', desc: 'Trắc nghiệm, chính tả, ghép cặp…', icon: Target, emoji: '🎯',
     tint: 'from-amber-100 dark:from-amber-500/20', chip: 'bg-amber-500/15 text-amber-800 dark:text-amber-300',
   },
   {
-    to: '/topics', title: '26 bộ từ IELTS', desc: 'Từ vựng theo chủ đề', icon: Shapes, emoji: '1f4da',
+    to: '/topics', title: '26 bộ từ IELTS', desc: 'Từ vựng theo chủ đề', icon: Shapes, emoji: '📚',
     tint: 'from-emerald-100 dark:from-emerald-500/20', chip: 'bg-emerald-500/12 text-emerald-700 dark:text-emerald-300',
   },
 ];
 
 const MORE_ACTIONS = [
-  { to: '/fluency', title: 'Nói trôi chảy 4/3/2', desc: 'Một đề, ba vòng nói nhanh dần', icon: Mic, emoji: '1f399' },
-  { to: '/glossary', title: 'Giải thích thuật ngữ', desc: 'FSRS, shadowing, CEFR…', icon: BookOpenText, emoji: '1f4d6' },
+  { to: '/fluency', title: 'Nói trôi chảy 4/3/2', desc: 'Một đề, ba vòng nói nhanh dần', icon: Mic, emoji: '🎙️' },
+  { to: '/glossary', title: 'Giải thích thuật ngữ', desc: 'FSRS, shadowing, CEFR…', icon: BookOpenText, emoji: '📖' },
 ];
 
 function Shortcuts({ dueCount }: { dueCount: number }) {
@@ -108,7 +112,7 @@ function Shortcuts({ dueCount }: { dueCount: number }) {
         {ACTIONS.map(({ to, title, desc, icon: Icon, emoji, tint, chip }) => (
           <Link key={to} to={to} className="card card-hover group relative min-h-36 overflow-hidden p-4 sm:min-h-40">
             <div aria-hidden="true" className={`absolute inset-0 bg-linear-to-br via-transparent to-transparent ${tint}`} />
-            <Emoji code={emoji}
+            <Emoji3D emoji={emoji} size={80}
               className="absolute -right-2 -bottom-3 size-16 rotate-[-10deg] drop-shadow-[0_10px_12px_rgb(28_27_26/0.2)] transition-transform duration-300 group-hover:-rotate-2 group-hover:scale-110 sm:size-20" />
             <div className="relative">
               <p className="mb-2 flex items-center gap-2">
@@ -129,7 +133,7 @@ function Shortcuts({ dueCount }: { dueCount: number }) {
       <div className="grid gap-3 sm:grid-cols-2">
         {MORE_ACTIONS.map(({ to, title, desc, icon: Icon, emoji }) => (
           <Link key={to} to={to} className="card card-hover group flex items-center gap-3 p-4">
-            <Emoji code={emoji} className="size-11 shrink-0 transition-transform duration-300 group-hover:scale-110" />
+            <Emoji3D emoji={emoji} size={44} className="transition-transform duration-300 group-hover:scale-110" />
             <span className="min-w-0 flex-1">
               <span className="flex items-center gap-1.5 font-display font-extrabold text-ink">
                 <Icon size={16} aria-hidden="true" className="shrink-0 text-brand-600 dark:text-brand-300" />{title}
@@ -157,7 +161,7 @@ function TodayPlan({ plan }: { plan: HomeSummary['plan'] }) {
     <section className="card p-5 sm:p-6">
       <div className="flex items-center justify-between gap-2">
         <h2 className="flex items-center gap-2 text-lg font-extrabold">
-          <Emoji code="2728" className="size-6" />Lộ trình học hôm nay
+          <Emoji3D emoji="✨" size={24} />Lộ trình học hôm nay
         </h2>
         <span className="font-bold text-brand-600 dark:text-brand-300">{completed}/{plan.length} bước</span>
       </div>
@@ -187,6 +191,84 @@ function TodayPlan({ plan }: { plan: HomeSummary['plan'] }) {
           );
         })}
       </ol>
+    </section>
+  );
+}
+
+const RELATIVE = new Intl.RelativeTimeFormat('vi', { numeric: 'auto' });
+
+function relativeTime(iso: string) {
+  const minutes = Math.round((new Date(iso).getTime() - Date.now()) / 60_000);
+  if (Math.abs(minutes) < 60) return RELATIVE.format(minutes, 'minute');
+  const hours = Math.round(minutes / 60);
+  return Math.abs(hours) < 24 ? RELATIVE.format(hours, 'hour') : RELATIVE.format(Math.round(hours / 24), 'day');
+}
+
+const resumeLink = (v: WatchedVideo) => `/watch/${v.id}${v.lastPosition >= 5 ? `?t=${Math.floor(v.lastPosition)}` : ''}`;
+const watchedPct = (v: WatchedVideo) => (v.durationSec ? Math.min(100, (100 * v.lastPosition) / v.durationSec) : 0);
+const videoTitle = (v: WatchedVideo) => v.title || 'Video chưa có tiêu đề';
+
+function ContinueWatching() {
+  const history = useQuery({ queryKey: ['videos', 'history'], queryFn: getHistory });
+  const [first, ...rest] = history.data?.items ?? [];
+  if (!first) return null;
+  const others = rest.slice(0, 3);
+  return (
+    <section aria-label="Xem tiếp" className="space-y-3">
+      <div className="flex items-end justify-between gap-2">
+        <div>
+          <h2 className="text-lg font-extrabold">Xem tiếp</h2>
+          <p className="muted text-sm">Video bạn đang học dở</p>
+        </div>
+        <Link to="/explore" className="text-sm font-bold text-brand-600 hover:underline dark:text-brand-300">Khám phá →</Link>
+      </div>
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-5">
+        <Link to={resumeLink(first)}
+          className={cn('card card-hover group grid grid-cols-1 overflow-hidden p-0 sm:grid-cols-2', others.length ? 'lg:col-span-3' : 'lg:col-span-5')}>
+          <div className="relative aspect-video overflow-hidden bg-surface-3 sm:aspect-auto sm:min-h-48">
+            <img src={first.thumbnail} alt="" loading="lazy"
+              className="absolute inset-0 size-full object-cover transition-transform duration-500 group-hover:scale-105" />
+            <span aria-hidden="true" className="absolute inset-0 grid place-items-center transition group-hover:bg-black/20">
+              <span className="grid size-14 place-items-center rounded-full bg-white/90 text-brand-700 shadow-lift transition group-hover:scale-110">
+                <Play className="ml-0.5 size-6 fill-current" />
+              </span>
+            </span>
+            <div aria-hidden="true" className="absolute inset-x-0 bottom-0 h-1.5 bg-black/25">
+              <div className="h-full bg-orange-500" style={{ width: `${watchedPct(first)}%` }} />
+            </div>
+          </div>
+          <div className="flex min-w-0 flex-col justify-center gap-1.5 p-5">
+            <p className="line-clamp-2 font-display text-lg font-extrabold leading-snug text-ink">{videoTitle(first)}</p>
+            <p className="muted text-sm tabular-nums">
+              Đã xem {fmtTime(first.lastPosition)}{first.durationSec ? ` / ${fmtTime(first.durationSec)}` : ''}
+            </p>
+            <p className="muted text-xs">{relativeTime(first.lastWatchedAt)}</p>
+            <span className="mt-2 inline-flex items-center gap-1.5 text-sm font-bold text-brand-600 dark:text-brand-300">
+              Xem tiếp <ArrowRight aria-hidden="true" className="size-4 transition group-hover:translate-x-1" />
+            </span>
+          </div>
+        </Link>
+        {others.length > 0 && (
+          <ul className="space-y-2 lg:col-span-2">
+            {others.map((v) => (
+              <li key={v.id}>
+                <Link to={resumeLink(v)} className="group flex items-center gap-3 rounded-2xl p-2 transition hover:bg-surface-2">
+                  <span className="relative aspect-video w-32 shrink-0 overflow-hidden rounded-xl bg-surface-3">
+                    <img src={v.thumbnail} alt="" loading="lazy" className="size-full object-cover" />
+                    <span aria-hidden="true" className="absolute inset-x-0 bottom-0 h-1 bg-black/25">
+                      <span className="block h-full bg-orange-500" style={{ width: `${watchedPct(v)}%` }} />
+                    </span>
+                  </span>
+                  <span className="min-w-0">
+                    <span className="line-clamp-2 text-sm font-bold text-ink group-hover:text-brand-600 dark:group-hover:text-brand-300">{videoTitle(v)}</span>
+                    <span className="muted text-xs">{relativeTime(v.lastWatchedAt)}</span>
+                  </span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
     </section>
   );
 }
@@ -260,8 +342,9 @@ export default function Home() {
   return (
     <div className="space-y-6">
       <Hero data={h} name={user?.name} />
-      <Shortcuts dueCount={h.dueCount} />
       <TodayPlan plan={h.plan} />
+      <ContinueWatching />
+      <Shortcuts dueCount={h.dueCount} />
       <XpChart data={h} />
     </div>
   );

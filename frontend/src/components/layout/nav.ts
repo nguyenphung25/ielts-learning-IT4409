@@ -1,13 +1,21 @@
-import { BookMarked, BookOpen, Compass, Dumbbell, Home, Layers, Mic, RotateCcw, Shield } from 'lucide-react';
+import { BookA, BookMarked, Compass, Layers, LayoutDashboard, Shapes, ShieldCheck, Target, Timer, type LucideIcon } from 'lucide-react';
 
-export const NAV = [
-  { to: '/', label: 'Trang chủ', icon: Home, mobile: true },
-  { to: '/explore', label: 'Khám phá', icon: Compass, mobile: true },
-  { to: '/notebook', label: 'Sổ từ', icon: BookOpen, mobile: true },
-  { to: '/review', label: 'Ôn tập', icon: RotateCcw, mobile: true },
-  { to: '/practice', label: 'Luyện tập', icon: Dumbbell, mobile: false },
-  { to: '/fluency', label: 'Nói 4/3/2', icon: Mic, mobile: false },
-  { to: '/topics', label: 'Chủ đề', icon: Layers, mobile: true },
-  { to: '/glossary', label: 'Thuật ngữ', icon: BookMarked, mobile: false },
+interface NavItem {
+  to: string;
+  label: string;
+  icon: LucideIcon;
+  mobile: boolean;
+  group?: string;
+}
+
+export const NAV: NavItem[] = [
+  { to: '/', label: 'Trang chủ', icon: LayoutDashboard, mobile: true, group: 'Hằng ngày' },
+  { to: '/review', label: 'Ôn tập', icon: Layers, mobile: true, group: 'Hằng ngày' },
+  { to: '/explore', label: 'Khám phá', icon: Compass, mobile: true, group: 'Nghe & xem' },
+  { to: '/notebook', label: 'Sổ từ', icon: BookMarked, mobile: true, group: 'Từ vựng & luyện tập' },
+  { to: '/topics', label: 'Chủ đề', icon: Shapes, mobile: true, group: 'Từ vựng & luyện tập' },
+  { to: '/practice', label: 'Luyện tập', icon: Target, mobile: false, group: 'Từ vựng & luyện tập' },
+  { to: '/fluency', label: 'Nói 4/3/2', icon: Timer, mobile: false, group: 'Nói' },
+  { to: '/glossary', label: 'Thuật ngữ', icon: BookA, mobile: false, group: 'Khác' },
 ];
-export const ADMIN_NAV = { to: '/admin', label: 'Quản trị', icon: Shield };
+export const ADMIN_NAV = { to: '/admin', label: 'Quản trị', icon: ShieldCheck };

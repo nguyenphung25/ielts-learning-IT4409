@@ -7,13 +7,14 @@ const OPTIONS = {
   system: { label: 'Theo hệ thống', icon: Monitor, next: 'light' },
 } as const;
 
-export default function ThemeToggle({ className = '', showLabel = false }: { className?: string; showLabel?: boolean }) {
+export default function ThemeToggle() {
   const { theme, setTheme } = useTheme();
   const { label, icon: Icon, next } = OPTIONS[theme];
   const hint = `Giao diện: ${label}. Bấm để chuyển sang ${OPTIONS[next].label.toLowerCase()}`;
   return (
-    <button type="button" className={`btn-ghost ${className}`} aria-label={hint} title={hint} onClick={() => setTheme(next)}>
-      <Icon size={18} />{showLabel && label}
+    <button type="button" aria-label={hint} title={hint} onClick={() => setTheme(next)}
+      className="grid size-10 shrink-0 place-items-center rounded-xl text-muted transition hover:bg-surface-2 hover:text-ink active:scale-95">
+      <Icon size={20} />
     </button>
   );
 }

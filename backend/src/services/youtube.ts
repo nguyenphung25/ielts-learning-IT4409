@@ -12,12 +12,23 @@ let createdAt = 0;
 export function getYt(): Promise<Innertube> {
   if (!ytPromise || Date.now() - createdAt > 6 * 3600_000) {
     createdAt = Date.now();
-    ytPromise = Innertube.create({ lang: 'en', location: process.env.YT_LOCATION ?? 'US', retrieve_player: false }).catch((e) => {
+    ytPromise = Innertube.create({
+      lang: 'en',
+      location: process.env.YT_LOCATION ?? 'US',
+      cookie: process.env.YT_COOKIE || undefined,
+      po_token: process.env.YT_PO_TOKEN || undefined,
+      retrieve_player: false,
+    }).catch((e) => {
       ytPromise = null;
       throw e;
     });
   }
   return ytPromise;
+}
+
+export function resetYt() {
+  ytPromise = null;
+  createdAt = 0;
 }
 
 export const thumbOf = (id: string) => `https://i.ytimg.com/vi/${id}/mqdefault.jpg`;

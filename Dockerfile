@@ -25,6 +25,5 @@ COPY backend/data/ ./backend/data/
 COPY --from=build /app/frontend/dist ./frontend/dist
 RUN mkdir -p /data && chown node:node /data
 USER node
-VOLUME ["/data"]
 EXPOSE 4000
 CMD ["node", "backend/src/index.ts"]

@@ -1,26 +1,31 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Bookmark, BookmarkCheck, Loader2, Search, Trash2 } from 'lucide-react';
+import { Bookmark, BookmarkCheck, Search, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { cn } from '../lib/cn.ts';
 import { Emoji3D } from '../components/ui/Emoji3D.tsx';
+import { Pagination } from '../components/ui/Pagination.tsx';
 import { getChannels } from '../api/settings.ts';
 import { deleteHistory, getFeedChips, getHistory, getSaved, getVideoFeed, parseYouTubeId, searchVideos, setSaved } from '../api/videos.ts';
 import { fmtTime } from '../components/video/timing.ts';
 import VideoCard from '../components/video/VideoCard.tsx';
 import ErrorBox from '../components/ui/ErrorBox.tsx';
 import Spinner from '../components/ui/Spinner.tsx';
+import { usePagedList } from '../hooks/usePagedList.ts';
 import type { WatchedVideo } from '../types/videos.ts';
 
+const PAGE_SIZE = 12;
 const ICON_BUTTON = 'grid size-9 place-items-center rounded-full bg-black/70 text-white hover:bg-black disabled:opacity-50';
 
 export default function Explore() {
   const [params, setParams] = useSearchParams();
   const q = params.get('q')?.trim() ?? '';
   const chip = params.get('chip') ?? 'all';
+  const page = Math.max(1, Number(params.get('p')) || 1);
   const [text, setText] = useState(q);
   const navigate = useNavigate();
+  const gridRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => setText(q), [q]);
 
@@ -35,21 +40,26 @@ export default function Explore() {
     staleTime: 10 * 60_000,
   });
 
-  const allVideos = (() => {
-    const seen = new Set<string>();
-    const out = [];
-    for (const page of feed.data?.pages ?? []) {
-      for (const v of page.items) {
-        if (!seen.has(v.id)) {
-          seen.add(v.id);
-          out.push(v);
-        }
-      }
-    }
-    return out;
-  })();
+  const paged = usePagedList(feed, page, PAGE_SIZE);
 
-  const onHome = !q;
+  // Nếu ?p= vượt quá số trang thực có thì lùi về trang cuối
+  useEffect(() => {
+    if (!paged.outOfRange) return;
+    const next = new URLSearchParams(params);
+    if (paged.knownPages <= 1) next.delete('p');
+    else next.set('p', String(paged.knownPages));
+    setParams(next, { replace: true });
+  }, [paged.outOfRange, paged.knownPages, params, setParams]);
+
+  function goPage(nextPage: number) {
+    const next = new URLSearchParams(params);
+    if (nextPage <= 1) next.delete('p');
+    else next.set('p', String(nextPage));
+    setParams(next);
+    gridRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+
+  const onHome = !q && page === 1;
   const history = useQuery({ queryKey: ['videos', 'history'], queryFn: getHistory, enabled: onHome });
   const saved = useQuery({ queryKey: ['videos', 'history', 'saved'], queryFn: getSaved, enabled: onHome });
   const [list, setList] = useState<'history' | 'saved'>('history');
@@ -210,40 +220,50 @@ export default function Explore() {
         </section>
       )}
 
-      <div className="flex items-center justify-between gap-2">
-        <h2 className="font-display text-lg font-extrabold text-ink">
-          {q ? `Kết quả cho “${q}”` : (chips.data?.items.find((c) => c.key === chip)?.label ?? 'Gợi ý')}
-        </h2>
-        {allVideos.length > 0 && <span className="text-xs font-semibold text-muted">{allVideos.length} video</span>}
-      </div>
-
-      {feed.isPending && <Spinner />}
-      {feed.error && <ErrorBox error={feed.error} onRetry={() => feed.refetch()} />}
-      {feed.data && !allVideos.length && (
-        <div className="card flex flex-col items-center gap-2 py-10 text-center">
-          <Emoji3D emoji="🔎" size={64} />
-          <p className="text-lg font-extrabold">Không có video phù hợp</p>
-          <p className="muted text-sm">Thử từ khoá hoặc chủ đề khác</p>
+      <div ref={gridRef} className="scroll-mt-20 space-y-4">
+        <div className="flex items-center justify-between gap-2">
+          <h2 className="font-display text-lg font-extrabold text-ink">
+            {q ? `Kết quả cho “${q}”` : (chips.data?.items.find((c) => c.key === chip)?.label ?? 'Gợi ý')}
+          </h2>
+          {paged.totalLoaded > 0 && (
+            <span className="text-xs font-semibold text-muted">
+              Trang {page}{!paged.hasMore ? ` / ${paged.knownPages}` : ''}
+            </span>
+          )}
         </div>
-      )}
 
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        {allVideos.map((v) => <VideoCard key={v.id} v={v} />)}
-      </div>
+        {(feed.isPending || (paged.filling && !paged.pageItems.length)) && <Spinner />}
+        {feed.error && <ErrorBox error={feed.error} onRetry={() => feed.refetch()} />}
+        {feed.data && !paged.filling && !paged.pageItems.length && (
+          <div className="card flex flex-col items-center gap-2 py-10 text-center">
+            <Emoji3D emoji="🔎" size={64} />
+            <p className="text-lg font-extrabold">Không có video phù hợp</p>
+            <p className="muted text-sm">Thử từ khoá hoặc chủ đề khác</p>
+          </div>
+        )}
 
-      {feed.hasNextPage && (
-        <div className="flex justify-center pt-2">
-          <button
-            type="button"
-            className="btn-primary px-6"
-            disabled={feed.isFetchingNextPage}
-            onClick={() => feed.fetchNextPage()}
-          >
-            {feed.isFetchingNextPage && <Loader2 className="size-4 animate-spin" />}
-            {feed.isFetchingNextPage ? 'Đang tải thêm…' : 'Tải thêm video'}
-          </button>
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          {paged.pageItems.map((v) => <VideoCard key={v.id} v={v} />)}
+          {paged.filling && Array.from({ length: Math.max(0, PAGE_SIZE - paged.pageItems.length) }, (_, i) => (
+            <div key={`sk-${i}`} className="card overflow-hidden p-0">
+              <div className="skeleton aspect-video w-full" />
+              <div className="space-y-2 p-3.5">
+                <div className="skeleton h-4 w-5/6 rounded" />
+                <div className="skeleton h-3 w-1/2 rounded" />
+              </div>
+            </div>
+          ))}
         </div>
-      )}
+
+        <Pagination
+          page={page}
+          knownPages={paged.knownPages}
+          hasMore={paged.hasMore}
+          loading={feed.isFetchingNextPage}
+          onChange={goPage}
+          className="pt-2"
+        />
+      </div>
     </div>
   );
 }

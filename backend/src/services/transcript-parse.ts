@@ -112,6 +112,24 @@ const TIME = String.raw`(?:(\d+):)?(\d{1,2}):(\d{2})[.,](\d{1,3})`;
 const CUE = new RegExp(`^\\s*${TIME}\\s*-->\\s*${TIME}`);
 const ENTITIES: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", '#39': "'", nbsp: ' ' };
 
+function decodeEntities(s: string) {
+  return s.replace(/&(amp|lt|gt|quot|apos|#39|nbsp);/g, (_, e: string) => ENTITIES[e]);
+}
+
+/** Chuyển danh sách đoạn có mốc ms (vd. từ Supadata API) thành câu chuẩn */
+export function sentencesFromTimedChunks(
+  chunks: { text?: string; offset?: number; duration?: number }[],
+): Sentence[] {
+  const events = chunks
+    .filter((c) => typeof c.text === 'string' && c.text.trim())
+    .map((c) => ({
+      tStartMs: Math.max(0, Number(c.offset ?? 0)),
+      dDurationMs: Math.max(200, Number(c.duration ?? 2000)),
+      segs: [{ utf8: decodeEntities(c.text!.replace(/\r?\n/g, ' ')) }],
+    }));
+  return segmentSentences(wordsFromJson3({ events }));
+}
+
 const seconds = (h: string | undefined, m: string, s: string, ms: string) =>
   Number(h ?? 0) * 3600 + Number(m) * 60 + Number(s) + Number(ms.padEnd(3, '0')) / 1000;
 

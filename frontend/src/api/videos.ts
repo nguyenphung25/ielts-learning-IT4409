@@ -1,7 +1,11 @@
 import { api, qs } from '../lib/api.ts';
 import type { VideoCard, VideoDetail, VideoInfo, VideoNote, WatchedVideo } from '../types/videos.ts';
 
-export const searchVideos = (q: string) => api.get<{ items: VideoCard[] }>(`/videos/search${qs({ q })}`);
+export const getFeedChips = () => api.get<{ items: { key: string; label: string }[] }>('/videos/chips');
+export const getVideoFeed = (chip = 'all', cursor?: string) =>
+  api.get<{ items: VideoCard[]; cursor: string | null }>(`/videos/feed${qs({ chip, cursor })}`);
+export const searchVideos = (q: string, cursor?: string) =>
+  api.get<{ items: VideoCard[]; cursor: string | null }>(`/videos/search${qs({ q, cursor })}`);
 export const getVideo = (id: string) => api.get<VideoDetail>(`/videos/${id}`);
 export const getHistory = () => api.get<{ items: WatchedVideo[] }>('/videos/history');
 export const getSaved = () => api.get<{ items: WatchedVideo[] }>('/videos/history?saved=1');

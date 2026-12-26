@@ -5,16 +5,31 @@ import { uid } from '../lib/auth.ts';
 import { HttpError } from '../lib/errors.ts';
 import { addXp, XP } from '../services/activity.ts';
 import { getTranscript, saveUploadedTranscript } from '../services/transcript.ts';
-import { CURATED_CHANNELS, getChannelVideos, getVideoMeta, searchVideos, thumbOf } from '../services/youtube.ts';
+import { CURATED_CHANNELS, FEED_CHIPS, getChannelVideos, getFeed, getVideoMeta, searchVideosPage, thumbOf } from '../services/youtube.ts';
 
 export const videosRouter = Router();
 
 const videoId = z.string().regex(/^[\w-]{11}$/, 'ID video không hợp lệ');
 
-// /videos/search phải đứng trước /videos/:id, nếu không "search" bị hiểu là một id
+// /videos/search, /videos/feed, /videos/chips phải đứng trước /videos/:id
+videosRouter.get('/videos/chips', (_req, res) => {
+  res.json({ items: FEED_CHIPS.map(({ key, label }) => ({ key, label })) });
+});
+
+videosRouter.get('/videos/feed', async (req, res) => {
+  const { chip, cursor } = z.object({
+    chip: z.string().max(40).default('all'),
+    cursor: z.string().max(40).optional(),
+  }).parse(req.query);
+  res.json(await getFeed(chip, cursor));
+});
+
 videosRouter.get('/videos/search', async (req, res) => {
-  const { q } = z.object({ q: z.string().trim().min(1, 'Nhập từ khoá').max(200) }).parse(req.query);
-  res.json({ items: await searchVideos(q) });
+  const { q, cursor } = z.object({
+    q: z.string().trim().min(1, 'Nhập từ khoá').max(200),
+    cursor: z.string().max(40).optional(),
+  }).parse(req.query);
+  res.json(await searchVideosPage(q, cursor));
 });
 
 videosRouter.get('/videos/channels', (_req, res) => {

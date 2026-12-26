@@ -6,15 +6,16 @@ import { useAuth } from '../hooks/useAuth.ts';
 import { Emoji3D } from '../components/ui/Emoji3D.tsx';
 import ErrorBox from '../components/ui/ErrorBox.tsx';
 import Spinner from '../components/ui/Spinner.tsx';
+import TenseReports from '../components/admin/TenseReports.tsx';
+import TranslationCard, { type ServerSettings } from '../components/admin/TranslationCard.tsx';
 
 interface Account extends User { word_count: number; created_at: string }
-interface Settings { allowRegistration: boolean }
 
 export default function Admin() {
   const { user } = useAuth();
   const client = useQueryClient();
   const users = useQuery({ queryKey: ['users'], queryFn: () => api.get<Account[]>('/admin/users') });
-  const settings = useQuery({ queryKey: ['settings'], queryFn: () => api.get<Settings>('/admin/settings') });
+  const settings = useQuery({ queryKey: ['admin-settings'], queryFn: () => api.get<ServerSettings>('/admin/settings') });
   const changeRole = useMutation({
     mutationFn: (account: User) => api.patch(`/admin/users/${account.id}`, {
       role: account.role === 'admin' ? 'user' : 'admin',
@@ -25,10 +26,10 @@ export default function Admin() {
     },
   });
   const registration = useMutation({
-    mutationFn: (allowRegistration: boolean) => api.put<Settings>('/admin/settings', { allowRegistration }),
+    mutationFn: (allowRegistration: boolean) => api.put<ServerSettings>('/admin/settings', { allowRegistration }),
     onSuccess: (data) => {
       toast.success(data.allowRegistration ? 'Đã mở đăng ký tài khoản.' : 'Đã tắt đăng ký tài khoản.');
-      client.setQueryData(['settings'], data);
+      client.setQueryData(['admin-settings'], data);
     },
   });
 
@@ -41,7 +42,7 @@ export default function Admin() {
         <Emoji3D emoji="🛡️" size={56} />
         <div>
           <h1 className="text-3xl font-black">Quản trị</h1>
-          <p className="muted text-sm">Quản lý đăng ký và quyền của tài khoản.</p>
+          <p className="muted text-sm">Đăng ký, quyền tài khoản, nguồn dịch và báo lỗi.</p>
         </div>
       </header>
       <label className="card flex items-center justify-between gap-4 font-bold">
@@ -51,6 +52,7 @@ export default function Admin() {
           onChange={(event) => registration.mutate(event.target.checked)} />
       </label>
       {registration.error && <ErrorBox error={registration.error} />}
+      <TranslationCard settings={settings.data} />
       <h2 className="text-xl font-extrabold">Tài khoản ({users.data.length})</h2>
       {changeRole.error && <ErrorBox error={changeRole.error} />}
       <ul className="space-y-3">
@@ -77,6 +79,7 @@ export default function Admin() {
           </li>
         ))}
       </ul>
+      <TenseReports />
     </div>
   );
 }

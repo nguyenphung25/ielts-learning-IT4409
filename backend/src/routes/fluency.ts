@@ -1,6 +1,7 @@
-import { Router } from 'express';
+import express, { Router } from 'express';
 import { z } from 'zod';
 import { uid } from '../lib/auth.ts';
+import { HttpError } from '../lib/errors.ts';
 import * as fluency from '../services/fluency.ts';
 
 export const fluencyRouter = Router();
@@ -39,4 +40,15 @@ fluencyRouter.post('/fluency/sessions/:id/rounds', (req, res) => {
 fluencyRouter.delete('/fluency/sessions/:id', (req, res) => {
   fluency.deleteSession(uid(res), id.parse(req.params.id));
   res.status(204).end();
+});
+
+fluencyRouter.put('/fluency/rounds/:id/audio', express.raw({ type: 'audio/*', limit: '15mb' }), (req, res) => {
+  if (!Buffer.isBuffer(req.body)) throw new HttpError(415, 'Định dạng ghi âm không được hỗ trợ');
+  fluency.saveAudio(uid(res), id.parse(req.params.id), req.headers['content-type'] ?? '', req.body);
+  res.status(204).end();
+});
+
+fluencyRouter.get('/fluency/rounds/:id/audio', (req, res) => {
+  const audio = fluency.findAudio(uid(res), id.parse(req.params.id));
+  res.type(audio.type).set({ 'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'private, no-cache' }).sendFile(audio.name, { root: audio.root });
 });

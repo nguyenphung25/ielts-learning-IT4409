@@ -17,3 +17,21 @@ export interface GradeResponse {
   again: boolean;
   xp: number;
 }
+
+export interface WarmupCard {
+  kind: 'word' | 'phrase';
+  id: number;
+  term: string;
+  meaningVi: string;
+  lapses: number;
+  reason: 'lapse' | 'overdue' | 'new';
+  overdueDays: number;
+}
+
+export interface WarmupResponse {
+  cards: WarmupCard[];
+  totalDue: number;
+  wordsDue: number;
+  phrasesDue: number;
+  minutes: number;
+}

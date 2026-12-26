@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, Bookmark, BookmarkCheck, Captions, Mic, NotebookPen, PenLine, Upload } from 'lucide-react';
+import { ArrowLeft, Bookmark, BookmarkCheck, Captions, Glasses, Mic, NotebookPen, PenLine, Upload } from 'lucide-react';
 import { toast } from 'sonner';
+import { getVideoTenses } from '../api/tenses.ts';
 import { listWords } from '../api/words.ts';
+import { TenseStrip } from '../components/tenses/TenseStrip.tsx';
 import { cn } from '../lib/cn.ts';
 import { getVideo, setSaved } from '../api/videos.ts';
 import { ApiError } from '../lib/api.ts';
@@ -74,6 +76,19 @@ export default function Watch() {
     controls.seek(startAt);
   }, [ready, id, startAt, controls]);
 
+  // Kính thì: chỉ phân tích khi người học bật
+  const [lens, setLens] = useState(false);
+  const tenses = useQuery({
+    queryKey: ['video-tenses', id],
+    queryFn: () => getVideoTenses(id),
+    enabled: lens && Boolean(q.data),
+    staleTime: Infinity,
+  });
+  const tenseForms = useMemo(
+    () => new Set(Object.values(tenses.data ?? {}).flatMap((words) => Object.values(words))),
+    [tenses.data],
+  );
+
   const [picked, setPicked] = useState<{ word: string; rect: DOMRect; sentence: Sentence } | null>(null);
 
   /** Người dùng chủ động chọn câu i (không tính là "phát sang câu kế tiếp"). Đang luyện thì chỉ tua, không phát */
@@ -117,6 +132,7 @@ export default function Watch() {
     await qc.cancelQueries({ queryKey: ['video', data.video.id] });
     qc.setQueryData(['video', data.video.id], data);
     void qc.invalidateQueries({ queryKey: ['difficulty', data.video.id] });
+    void qc.resetQueries({ queryKey: ['video-tenses', data.video.id] });
     // Phụ đề mới → bỏ câu đang luyện và từ đang tra của phụ đề cũ
     setTab('watch');
     setLocked(0);
@@ -141,6 +157,10 @@ export default function Watch() {
                 disabled={bookmark.isPending} onClick={() => bookmark.mutate(q.data)}>
                 {q.data.saved ? <BookmarkCheck size={18} /> : <Bookmark size={18} />}
                 {q.data.saved ? 'Đã lưu' : 'Lưu video'}
+              </button>
+              <button type="button" className={cn('btn-ghost text-sm', lens && 'ring-2 ring-brand-500')} aria-pressed={lens}
+                onClick={() => setLens((v) => !v)}>
+                <Glasses size={18} /> Kính thì
               </button>
               <button type="button" className="btn-ghost text-sm" onClick={() => setUploading(true)}>
                 <Upload size={18} /> Tải phụ đề (.srt/.vtt)
@@ -172,12 +192,18 @@ export default function Watch() {
             hidden={tab === 'dictation'}
             sentence={sentences[cur]}
             statuses={statuses}
+            tenseMap={lens ? tenses.data?.[cur] : undefined}
             currentTime={playing ? time : undefined}
             onWord={(word, rect) => {
               controls.pause();
               setPicked({ word, rect, sentence: sentences[cur] });
             }}
           />
+        )}
+        {lens && sentences[cur] && tab !== 'dictation' && (
+          tenses.error ? <p className="error text-sm" role="alert">{tenses.error.message}</p>
+            : tenses.data ? <TenseStrip forms={tenseForms} />
+              : <p className="muted text-sm">Đang phân tích thì trong phụ đề…</p>
         )}
         {picked && (
           <WordPopover word={picked.word} sentence={picked.sentence} videoId={id}

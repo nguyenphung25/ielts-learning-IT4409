@@ -12,6 +12,8 @@ export interface FluencyTopic {
 }
 
 export interface FluencyRound {
+  id: number;
+  hasAudio: boolean;
   roundNo: RoundNo;
   targetSec: number;
   durationSec: number;

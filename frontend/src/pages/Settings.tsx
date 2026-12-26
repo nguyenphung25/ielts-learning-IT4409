@@ -6,6 +6,7 @@ import { useAuth } from '../hooks/useAuth.ts';
 import { useTheme, type Theme } from '../hooks/useTheme.ts';
 import { cn } from '../lib/cn.ts';
 import { Emoji3D } from '../components/ui/Emoji3D.tsx';
+import PushCard from '../components/settings/PushCard.tsx';
 import ErrorBox from '../components/ui/ErrorBox.tsx';
 import Spinner from '../components/ui/Spinner.tsx';
 
@@ -168,7 +169,8 @@ export default function Settings({ extra }: { extra?: ReactNode }) {
             </div>
           </section>
 
-          {/* Chỗ gắn thêm thẻ cài đặt, ví dụ PushCard */}
+          <PushCard />
+
           {extra}
         </div>
       </div>

@@ -13,6 +13,7 @@ export function useRecorder() {
   const active = useRef<Recording | null>(null);
   const audioUrl = useRef<string | null>(null);
   const [url, setUrl] = useState<string | null>(null);
+  const [blob, setBlob] = useState<Blob | null>(null);
   const [starting, setStarting] = useState(false);
   const [error, setError] = useState('');
 
@@ -39,6 +40,7 @@ export function useRecorder() {
       URL.revokeObjectURL(audioUrl.current);
       audioUrl.current = null;
       setUrl(null);
+      setBlob(null);
     }
 
     try {
@@ -60,7 +62,9 @@ export function useRecorder() {
         if (active.current !== session) return;
         active.current = null;
         if (!chunks.length) return;
-        audioUrl.current = URL.createObjectURL(new Blob(chunks, { type: recorder.mimeType }));
+        const recorded = new Blob(chunks, { type: recorder.mimeType });
+        audioUrl.current = URL.createObjectURL(recorded);
+        setBlob(recorded);
         setUrl(audioUrl.current);
       };
       recorder.onerror = () => {
@@ -89,5 +93,5 @@ export function useRecorder() {
     if (recorder?.state === 'recording') recorder.stop();
   }
 
-  return { url, starting, error, start, stop };
+  return { url, blob, starting, error, start, stop };
 }

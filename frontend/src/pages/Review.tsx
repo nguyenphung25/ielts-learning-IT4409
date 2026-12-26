@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react';
-import { Link } from 'react-router';
+import { Link, useSearchParams } from 'react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Check, Undo2 } from 'lucide-react';
 import { toast } from 'sonner';
-import { getDue, getHardWords, rate, undoReview } from '../api/review.ts';
+import { getDue, getDuePhrases, getHardWords, rate, ratePhrase, undoReview } from '../api/review.ts';
 import { updateWord } from '../api/words.ts';
 import Flashcard from '../components/review/Flashcard.tsx';
 import RatingButtons from '../components/review/RatingButtons.tsx';
@@ -16,15 +16,25 @@ import { cn } from '../lib/cn.ts';
 import { speak } from '../lib/speak.ts';
 import type { ReviewCard } from '../types/review.ts';
 
-type ReviewMode = 'due' | 'hard';
+type ReviewMode = 'due' | 'hard' | 'phrases';
+
+const loadCards: Record<ReviewMode, () => Promise<{ cards: ReviewCard[] }>> = {
+  due: getDue,
+  hard: getHardWords,
+  phrases: getDuePhrases,
+};
 
 const tabs: Array<{ value: ReviewMode; title: string }> = [
   { value: 'due', title: 'Đến hạn hôm nay' },
   { value: 'hard', title: 'Từ hay quên' },
+  { value: 'phrases', title: 'Mẫu câu' },
 ];
 
 export default function Review() {
-  const [mode, setMode] = useState<ReviewMode>('due');
+  const [params, setParams] = useSearchParams();
+  const tab = params.get('tab');
+  const mode: ReviewMode = tab === 'hard' || tab === 'phrases' ? tab : 'due';
+  const setMode = (next: ReviewMode) => setParams(next === 'due' ? {} : { tab: next }, { replace: true });
 
   return (
     <div className="mx-auto max-w-3xl space-y-4">
@@ -35,7 +45,7 @@ export default function Review() {
           Lịch ôn được tính bằng <Term k="fsrs">FSRS</Term> — chấm thật lòng để lịch ôn chính xác nhất.
         </p>
       </header>
-      <div className="grid grid-cols-2 gap-1 rounded-2xl bg-surface-2 p-1" role="group" aria-label="Chế độ ôn tập">
+      <div className="grid grid-cols-3 gap-1 rounded-2xl bg-surface-2 p-1" role="group" aria-label="Chế độ ôn tập">
         {tabs.map((tab) => (
           <button
             key={tab.value}
@@ -43,7 +53,7 @@ export default function Review() {
             aria-pressed={mode === tab.value}
             onClick={() => setMode(tab.value)}
             className={cn(
-              'rounded-xl px-3 py-2 font-display text-sm font-extrabold transition-all',
+              'rounded-xl px-2 py-2 font-display sm:px-3 text-sm font-extrabold transition-all',
               mode === tab.value ? 'bg-surface text-brand-700 shadow-soft dark:text-brand-300' : 'muted hover:text-ink',
             )}
           >
@@ -61,7 +71,7 @@ function ReviewSession({ mode }: { mode: ReviewMode }) {
   // gcTime 0: đổi tab thì tải lại, không dựng hàng đợi từ dữ liệu cũ
   const due = useQuery({
     queryKey: ['review', mode],
-    queryFn: async () => (mode === 'due' ? (await getDue()).cards : (await getHardWords()).cards),
+    queryFn: async () => (await loadCards[mode]()).cards,
     staleTime: 0,
     gcTime: 0,
   });
@@ -76,7 +86,7 @@ function ReviewSession({ mode }: { mode: ReviewMode }) {
 
   const card = queue?.[0];
   const grade = useMutation({
-    mutationFn: (rating: 1 | 2 | 3 | 4) => rate(card!.id, rating),
+    mutationFn: (rating: 1 | 2 | 3 | 4) => (mode === 'phrases' ? ratePhrase : rate)(card!.id, rating),
     onSuccess: (result) => {
       setQueue((current) => {
         const remaining = current?.slice(1) ?? [];
@@ -119,7 +129,8 @@ function ReviewSession({ mode }: { mode: ReviewMode }) {
     },
   });
   const busy = grade.isPending || known.isPending || undo.isPending;
-  const canUndo = history.length > 0;
+  // Hoàn tác chỉ hỗ trợ thẻ từ
+  const canUndo = mode !== 'phrases' && history.length > 0;
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -163,7 +174,7 @@ function ReviewSession({ mode }: { mode: ReviewMode }) {
       <div className="card">
         <Celebration
           emoji="🎉"
-          title={mode === 'due' ? 'Xong phiên ôn hôm nay!' : 'Đã ôn xong các từ hay quên!'}
+          title={mode === 'due' ? 'Xong phiên ôn hôm nay!' : mode === 'hard' ? 'Đã ôn xong các từ hay quên!' : 'Đã ôn xong mẫu câu!'}
           description={`Đã ôn ${completed.attempts} lượt · +${completed.xp} XP`}
         >
           <Link className="btn-primary" to="/practice">Luyện tập thêm</Link>
@@ -172,6 +183,9 @@ function ReviewSession({ mode }: { mode: ReviewMode }) {
       </div>
     ) : mode === 'hard' ? (
       <Empty title="Chưa có từ hay quên" hint="Từ bạn quên từ 2 lần trở lên sẽ xuất hiện ở đây" />
+    ) : mode === 'phrases' ? (
+      <Empty title="Không có mẫu câu nào cần ôn" hint="Lưu mẫu câu khi xem video để ôn tại đây"
+        action={<Link className="btn-primary" to="/explore">Khám phá video</Link>} />
     ) : (
       <Empty
         title="Không có thẻ nào cần ôn"
@@ -243,16 +257,18 @@ function ReviewSession({ mode }: { mode: ReviewMode }) {
         </div>
       )}
 
-      <button
-        type="button"
-        className="btn-ghost mx-auto flex"
-        disabled={busy}
-        onClick={() => known.mutate()}
-      >
-        <Check size={17} /> Tôi đã thuộc từ này, bỏ khỏi lịch ôn
-      </button>
+      {mode !== 'phrases' && (
+        <button
+          type="button"
+          className="btn-ghost mx-auto flex"
+          disabled={busy}
+          onClick={() => known.mutate()}
+        >
+          <Check size={17} /> Tôi đã thuộc từ này, bỏ khỏi lịch ôn
+        </button>
+      )}
       {undoControls}
-      <p className="muted text-center text-xs">Phím tắt: Space để lật · 1–4 để chấm điểm · Z để hoàn tác</p>
+      <p className="muted text-center text-xs">Phím tắt: Space để lật · 1–4 để chấm điểm{mode !== 'phrases' && ' · Z để hoàn tác'}</p>
     </div>
   );
 }

@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, ApiError } from '../lib/api.ts';
+import { unsubscribePush } from '../lib/push.ts';
 import type { User } from '../types/auth.ts';
 
 export function useAuth() {
@@ -32,7 +33,11 @@ export function useLogin(kind: 'login' | 'register') {
 export function useLogout() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: () => api.post('/auth/logout'),
+    mutationFn: async () => {
+      // Máy dùng chung không nên tiếp tục nhận nhắc nhở của tài khoản vừa thoát
+      await unsubscribePush().catch(() => undefined);
+      return api.post('/auth/logout');
+    },
     onSuccess: () => {
       qc.removeQueries({ predicate: (query) => query.queryKey[0] !== 'me' });
       qc.setQueryData(['me'], null);

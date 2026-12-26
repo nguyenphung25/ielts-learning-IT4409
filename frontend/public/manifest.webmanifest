@@ -15,7 +15,7 @@
     { "src": "/favicon.svg", "sizes": "any", "type": "image/svg+xml" }
   ],
   "shortcuts": [
-    { "name": "Hôm nay học gì", "url": "/today", "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192" }] },
+    { "name": "Hôm nay học gì", "url": "/", "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192" }] },
     { "name": "Ôn tập", "url": "/review", "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192" }] }
   ]
 }

@@ -1,8 +1,10 @@
-import { useCallback, useEffect, useState } from 'react';
+import { Suspense, useCallback, useEffect, useState } from 'react';
 import { Flame, PanelLeftClose, PanelLeftOpen, Search } from 'lucide-react';
 import { Link, Outlet, useLocation, useNavigationType } from 'react-router';
 import { cn } from '../../lib/cn.ts';
+import Spinner from '../ui/Spinner.tsx';
 import QuickLookup from '../word/QuickLookup.tsx';
+import { WarmupButton } from '../warmup/WarmupModal.tsx';
 import Sidebar from './Sidebar.tsx';
 import BottomNav, { MobileMenu } from './BottomNav.tsx';
 import Brand from './Brand.tsx';
@@ -102,6 +104,7 @@ export default function AppShell() {
               <span className="hidden sm:inline">Tra nhanh</span>
               <kbd className="hidden h-5 min-w-5 items-center justify-center rounded-md border border-line bg-surface-2 px-1 font-sans text-[11px] font-semibold sm:inline-flex">/</kbd>
             </button>
+            <WarmupButton />
             <StreakChip />
             <ThemeToggle />
             <MobileMenu />
@@ -109,7 +112,9 @@ export default function AppShell() {
         </header>
         <main id="main" className="mx-auto w-full max-w-[1600px] flex-1 px-4 pt-5 pb-28 sm:px-6 lg:pb-12">
           {/* Đổi mục chính thì chạy lại hiệu ứng chuyển trang */}
-          <div key={pathname.split('/')[1]} className="animate-page"><Outlet /></div>
+          <div key={pathname.split('/')[1]} className="animate-page">
+            <Suspense fallback={<Spinner />}><Outlet /></Suspense>
+          </div>
         </main>
       </div>
       <BottomNav />

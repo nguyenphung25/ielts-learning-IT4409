@@ -7,6 +7,7 @@ const { migrate } = await import('../db/migrate.ts');
 const { run, get } = await import('../db/index.ts');
 const {
   grade, countDue, dueCards, formatInterval, hardWords, NEW_PER_DAY, undoLastReview, resetWordProgress,
+  countDuePhrases, duePhrases, gradePhrase, warmup,
 } = await import('./review.ts');
 const { localDay } = await import('../lib/time.ts');
 
@@ -133,4 +134,57 @@ test('định dạng thời gian và tính đầu ngày theo giờ Việt Nam', 
   assert.equal(formatInterval(10 * 60_000), '10 phút');
   assert.equal(formatInterval(3 * 86_400_000), '3 ngày');
   assert.equal(localDay(new Date('2026-12-18T18:00:00Z')), '2026-12-19');
+});
+
+const addPhrase = (userId: number, phrase: string) => Number(run(
+  'INSERT INTO phrases (user_id, phrase, meaning_vi) VALUES (?, ?, ?)', userId, phrase, `nghĩa ${phrase}`,
+).lastInsertRowid);
+
+test('mẫu câu được xếp lịch FSRS, cộng XP và cách ly tài khoản', () => {
+  const userId = createUser();
+  const phraseId = addPhrase(userId, 'on the other hand');
+  assert.equal(duePhrases(userId).cards[0].word, 'on the other hand');
+
+  assert.throws(() => gradePhrase(createUser(), phraseId, 3), /Không tìm thấy mẫu câu/);
+  const now = new Date();
+  const result = gradePhrase(userId, phraseId, 4, now);
+  assert.equal(result.xp, 2);
+  assert.ok(new Date(result.card.due) > now);
+  assert.equal(duePhrases(userId).dueCount, 0);
+  assert.equal(countDuePhrases(userId), 0);
+  assert.equal(get<{ n: number }>('SELECT SUM(xp) AS n FROM activity WHERE user_id = ?', userId)?.n, 2);
+});
+
+test('hạn mức thẻ mới lấy theo cài đặt của người dùng', () => {
+  const userId = createUser();
+  run('INSERT INTO user_settings (user_id, new_per_day) VALUES (?, ?)', userId, 2);
+  for (let index = 0; index < 4; index++) {
+    addWord(userId, `quota-${index}`);
+    addPhrase(userId, `phrase ${index}`);
+  }
+  assert.equal(dueCards(userId).dueCount, 2);
+  assert.equal(countDue(userId), 2);
+  assert.equal(duePhrases(userId).dueCount, 2);
+
+  gradePhrase(userId, duePhrases(userId).cards[0].id, 4);
+  assert.equal(duePhrases(userId).newLeft, 1);
+});
+
+test('warmup trả tối đa 5 thẻ, ưu tiên hay quên rồi quá hạn rồi mới', () => {
+  const userId = createUser();
+  const past = new Date(Date.now() - 3 * 86_400_000).toISOString();
+  const hard = addWord(userId, 'hard');
+  const late = addPhrase(userId, 'late phrase');
+  run('UPDATE words SET state = 2, lapses = 3, stability = 1, difficulty = 5, due = ?, last_review = ? WHERE id = ?', past, past, hard);
+  run('UPDATE phrases SET state = 2, stability = 1, difficulty = 5, due = ?, last_review = ? WHERE id = ?', past, past, late);
+  for (let index = 0; index < 6; index++) addWord(userId, `fresh-${index}`);
+
+  const result = warmup(userId);
+  assert.equal(result.cards.length, 5);
+  assert.deepEqual(result.cards.slice(0, 3).map((card) => card.reason), ['lapse', 'overdue', 'new']);
+  assert.equal(result.cards[1].kind, 'phrase');
+  assert.equal(result.cards[1].overdueDays, 3);
+  assert.equal(result.totalDue, 8);
+  assert.equal(result.minutes, 2);
+  assert.deepEqual(warmup(createUser()), { cards: [], totalDue: 0, wordsDue: 0, phrasesDue: 0, minutes: 0 });
 });

@@ -40,7 +40,7 @@ export default function Flashcard({ card, flipped, onFlip, onSpeak }: FlashcardP
             </span>
           )}
           <div className="flex flex-1 flex-col items-center justify-center gap-3 py-10">
-            <h2 className="wrap-anywhere font-display text-4xl font-black tracking-tight sm:text-5xl">{card.word}</h2>
+            <h2 className={cn('wrap-anywhere font-display font-black tracking-tight', card.word.length > 18 ? 'text-2xl sm:text-3xl' : 'text-4xl sm:text-5xl')}>{card.word}</h2>
             {card.ipa && <p className="muted font-ipa text-lg">{card.ipa}</p>}
             {audioButton}
           </div>

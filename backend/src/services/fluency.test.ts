@@ -1,7 +1,13 @@
 import assert from 'node:assert/strict';
+import { mkdtempSync, readdirSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 import { test } from 'node:test';
 
 process.env.DB_PATH = ':memory:';
+// Không đụng tới bản ghi thật
+const recordingsDir = mkdtempSync(path.join(tmpdir(), 'fluency-audio-'));
+process.env.RECORDINGS_DIR = recordingsDir;
 
 const { migrate } = await import('../db/migrate.ts');
 const { db, run, get } = await import('../db/index.ts');
@@ -118,4 +124,30 @@ test('lịch sử chỉ trả 20 phiên gần nhất', () => {
   const sessions = service.listSessions(userId);
   assert.equal(sessions.length, 20);
   assert.equal(sessions[0].id, lastId);
+});
+
+test('ghi âm chỉ chủ phiên xem được, nói lại hoặc xoá phiên thì xoá tệp', (t) => {
+  t.after(() => rmSync(recordingsDir, { recursive: true, force: true }));
+  const owner = createUser();
+  const other = createUser();
+  const session = service.createSession(owner, { customTitle: 'Audio' });
+  const input = { roundNo: 1 as const, targetSec: 240, durationSec: 30, transcript: 'hello' };
+  const { round } = service.saveRound(owner, session.id, input);
+  assert.equal(round.hasAudio, false);
+  assert.throws(() => service.findAudio(owner, round.id), { status: 404 });
+
+  assert.throws(() => service.saveAudio(other, round.id, 'audio/webm', Buffer.from('x')), { status: 404 });
+  assert.throws(() => service.saveAudio(owner, round.id, 'audio/evil', Buffer.from('x')), { status: 415 });
+  assert.throws(() => service.saveAudio(owner, round.id, 'audio/webm', Buffer.alloc(0)), { status: 400 });
+  service.saveAudio(owner, round.id, 'audio/webm;codecs=opus', Buffer.from('abc'));
+  assert.deepEqual(readdirSync(recordingsDir), [`round-${round.id}.webm`]);
+  assert.equal(service.findAudio(owner, round.id).type, 'audio/webm');
+  assert.equal(service.listSessions(owner)[0].rounds[0].hasAudio, true);
+  assert.throws(() => service.findAudio(other, round.id), { status: 404 });
+
+  service.saveRound(owner, session.id, input);
+  assert.deepEqual(readdirSync(recordingsDir), []);
+  service.saveAudio(owner, round.id, 'audio/mp4', Buffer.from('abc'));
+  service.deleteSession(owner, session.id);
+  assert.deepEqual(readdirSync(recordingsDir), []);
 });

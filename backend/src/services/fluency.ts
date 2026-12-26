@@ -1,3 +1,6 @@
+import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
+import { config } from '../config.ts';
 import { FLUENCY_TOPICS } from '../data/fluency-topics.ts';
 import { all, get, run, tx } from '../db/index.ts';
 import { HttpError } from '../lib/errors.ts';
@@ -42,6 +45,7 @@ interface SessionRow {
 }
 
 interface RoundRow {
+  id: number;
   sessionId: number;
   roundNo: 1 | 2 | 3;
   targetSec: number;
@@ -53,15 +57,76 @@ interface RoundRow {
 }
 
 const SESSION_COLUMNS = 'id, topic_id AS topicId, topic_title AS topicTitle, mode, created_at AS createdAt';
-const ROUND_COLUMNS = `session_id AS sessionId, round_no AS roundNo, target_sec AS targetSec, duration_sec AS durationSec,
+const ROUND_COLUMNS = `id, session_id AS sessionId, round_no AS roundNo, target_sec AS targetSec, duration_sec AS durationSec,
   word_count AS wordCount, wpm, filler_count AS fillerCount, transcript`;
+
+const AUDIO_TYPES: Record<string, string> = {
+  webm: 'audio/webm', ogg: 'audio/ogg', m4a: 'audio/mp4', mp3: 'audio/mpeg', wav: 'audio/wav',
+};
+
+// Nằm cạnh tệp CSDL để cùng được giữ lại (volume khi chạy Docker); mặc định là backend/data/recordings
+const recordingsDir = () => process.env.RECORDINGS_DIR ?? path.join(
+  config.dbPath === ':memory:' ? path.resolve(import.meta.dirname, '../../data') : path.dirname(config.dbPath),
+  'recordings',
+);
+
+/** roundId → tên tệp ghi âm đang có trên đĩa */
+function recordings() {
+  const files = new Map<number, string>();
+  const dir = recordingsDir();
+  if (!existsSync(dir)) return files;
+  for (const name of readdirSync(dir)) {
+    const match = /^round-(\d+)\.\w+$/.exec(name);
+    if (match) files.set(Number(match[1]), name);
+  }
+  return files;
+}
+
+function removeRecordings(roundIds: number[]) {
+  const files = recordings();
+  for (const roundId of roundIds) {
+    const name = files.get(roundId);
+    if (name) rmSync(path.join(recordingsDir(), name), { force: true });
+  }
+}
+
+const withAudio = (rounds: RoundRow[]) => {
+  const files = recordings();
+  return rounds.map((round) => ({ ...round, hasAudio: files.has(round.id) }));
+};
+
+function ownedRound(userId: number, roundId: number) {
+  const round = get(
+    `SELECT 1 FROM fluency_rounds r JOIN fluency_sessions s ON s.id = r.session_id
+     WHERE r.id = ? AND s.user_id = ?`, roundId, userId,
+  );
+  if (!round) throw new HttpError(404, 'Không tìm thấy vòng luyện');
+}
+
+export function saveAudio(userId: number, roundId: number, contentType: string, data: Buffer) {
+  ownedRound(userId, roundId);
+  const type = contentType.split(';')[0].trim().toLowerCase();
+  const ext = Object.keys(AUDIO_TYPES).find((key) => AUDIO_TYPES[key] === type);
+  if (!ext) throw new HttpError(415, 'Định dạng ghi âm không được hỗ trợ');
+  if (!data.length) throw new HttpError(400, 'Bản ghi âm trống');
+  removeRecordings([roundId]);
+  mkdirSync(recordingsDir(), { recursive: true });
+  writeFileSync(path.join(recordingsDir(), `round-${roundId}.${ext}`), data);
+}
+
+export function findAudio(userId: number, roundId: number) {
+  ownedRound(userId, roundId);
+  const name = recordings().get(roundId);
+  if (!name) throw new HttpError(404, 'Vòng này chưa có bản ghi âm');
+  return { root: recordingsDir(), name, type: AUDIO_TYPES[path.extname(name).slice(1)] };
+}
 
 function toSession(row: SessionRow, rounds: RoundRow[]) {
   const [first, , third] = [1, 2, 3].map((no) => rounds.find((r) => r.roundNo === no));
   return {
     ...row,
     targets: TARGETS[row.mode],
-    rounds,
+    rounds: withAudio(rounds),
     wpmDelta: rounds.length === 3 && first && third ? round1(third.wpm - first.wpm) : null,
   };
 }
@@ -116,7 +181,9 @@ export function saveRound(
     const round = get<RoundRow>(
       `SELECT ${ROUND_COLUMNS} FROM fluency_rounds WHERE session_id = ? AND round_no = ?`, sessionId, roundNo,
     )!;
-    return { round, analysis, xp };
+    // Bản ghi cũ không còn khớp; rowid cũng có thể được cấp lại sau khi xoá tài khoản
+    removeRecordings([round.id]);
+    return { round: { ...round, hasAudio: false }, analysis, xp };
   });
 }
 
@@ -134,6 +201,8 @@ export function listSessions(userId: number) {
 }
 
 export function deleteSession(userId: number, sessionId: number) {
-  const { changes } = run('DELETE FROM fluency_sessions WHERE id = ? AND user_id = ?', sessionId, userId);
-  if (!changes) throw new HttpError(404, 'Không tìm thấy phiên luyện');
+  ownedSession(userId, sessionId);
+  const rounds = all<{ id: number }>('SELECT id FROM fluency_rounds WHERE session_id = ?', sessionId);
+  run('DELETE FROM fluency_sessions WHERE id = ? AND user_id = ?', sessionId, userId);
+  removeRecordings(rounds.map((round) => round.id));
 }

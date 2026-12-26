@@ -1,4 +1,4 @@
-import { BookA, BookMarked, Compass, Gauge, Layers, LayoutDashboard, Library, Settings, Shapes, ShieldCheck, Target, Timer, TrendingUp, type LucideIcon } from 'lucide-react';
+import { BookA, BookMarked, Compass, Gauge, Hourglass, Layers, LayoutDashboard, Library, Mic, Settings, Shapes, ShieldCheck, Target, Timer, TrendingUp, type LucideIcon } from 'lucide-react';
 
 interface NavItem {
   to: string;
@@ -19,7 +19,9 @@ export const NAV: NavItem[] = [
   { to: '/topics', label: 'Chủ đề', icon: Shapes, mobile: true, group: 'Từ vựng & luyện tập' },
   { to: '/practice', label: 'Luyện tập', icon: Target, mobile: false, group: 'Từ vựng & luyện tập' },
   { to: '/placement', label: 'Ước lượng vốn từ', icon: Gauge, mobile: false, group: 'Từ vựng & luyện tập' },
+  { to: '/tenses', label: 'Thì động từ', icon: Hourglass, mobile: false, group: 'Từ vựng & luyện tập' },
   { to: '/fluency', label: 'Nói 4/3/2', icon: Timer, mobile: false, group: 'Nói' },
+  { to: '/speaking', label: 'Luyện nói lại', icon: Mic, mobile: false, group: 'Nói' },
   { to: '/progress', label: 'Tiến độ', icon: TrendingUp, mobile: false, group: 'Của bạn' },
   { to: '/glossary', label: 'Thuật ngữ', icon: BookA, mobile: false, group: 'Khác' },
   { to: '/settings', label: 'Cài đặt', icon: Settings, mobile: false, group: 'Khác' },

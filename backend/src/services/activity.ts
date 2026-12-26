@@ -9,6 +9,10 @@ export const XP = {
   watchMinute: 1,
   shadowSentence: 3,
   dictationCorrect: 4,
+  tenseRecognize: 1,
+  tenseUse: 3,
+  tenseRetry: 1,
+  tenseWriting: 8,
 } as const;
 
 const counters = ['reviews', 'new_words', 'practice', 'watch_seconds', 'shadow', 'dictation'] as const;

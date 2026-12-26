@@ -2,7 +2,9 @@ import { useEffect, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Mic, Square, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
-import { createSession, deleteSession, getSessions, getTopics, saveRound } from '../api/fluency.ts';
+import {
+  createSession, deleteSession, getSessions, getTopics, roundAudioUrl, saveRound, uploadRoundAudio,
+} from '../api/fluency.ts';
 import { Celebration } from '../components/ui/Celebration.tsx';
 import { Emoji3D } from '../components/ui/Emoji3D.tsx';
 import Empty from '../components/ui/Empty.tsx';
@@ -170,6 +172,20 @@ function History({ onResume }: { onResume: (session: FluencySession) => void }) 
               <Trash2 size={18} />
             </button>
           </div>
+          {item.rounds.some((r) => r.hasAudio) && (
+            <details className="w-full text-sm">
+              <summary className="cursor-pointer font-bold">Nghe lại bản ghi</summary>
+              <ul className="mt-2 space-y-2">
+                {item.rounds.filter((r) => r.hasAudio).map((r) => (
+                  <li key={r.id} className="flex items-center gap-2">
+                    <span className="w-16 shrink-0">Vòng {r.roundNo}</span>
+                    <audio className="min-w-0 flex-1" controls preload="none" src={roundAudioUrl(r.id)}
+                      aria-label={`Bản ghi vòng ${r.roundNo}`} />
+                  </li>
+                ))}
+              </ul>
+            </details>
+          )}
         </article>
       ))}
     </section>
@@ -270,9 +286,18 @@ function RoundPanel({ sessionId, roundNo, targetSec, onSaved, onNext }: RoundPan
   const mounted = useRef(true);
 
   const save = useMutation({
-    mutationFn: () => saveRound(sessionId, {
-      roundNo, targetSec, durationSec: elapsed, transcript,
-    }),
+    mutationFn: async () => {
+      const data = await saveRound(sessionId, { roundNo, targetSec, durationSec: elapsed, transcript });
+      if (!recorder.blob) return data;
+      // Vòng đã lưu xong; tải âm thanh lỗi thì chỉ cảnh báo
+      try {
+        await uploadRoundAudio(data.round.id, recorder.blob);
+        return { ...data, round: { ...data.round, hasAudio: true } };
+      } catch {
+        toast.warning('Đã lưu chỉ số nhưng chưa lưu được bản ghi âm.');
+        return data;
+      }
+    },
     onSuccess: (data) => {
       toast.success(`Đã lưu vòng ${roundNo}.`);
       setResult(data);

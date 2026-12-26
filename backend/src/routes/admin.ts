@@ -3,6 +3,8 @@ import { z } from 'zod';
 import { all, get, run } from '../db/index.ts';
 import { requireAdmin, uid } from '../lib/auth.ts';
 import { HttpError } from '../lib/errors.ts';
+import { listReports } from '../services/tenses.ts';
+import { publicTranslateConfig, translatePatchSchema, updateTranslateConfig } from '../services/translate.ts';
 
 export const adminRouter = Router();
 adminRouter.use(requireAdmin);
@@ -23,13 +25,28 @@ adminRouter.patch('/users/:id', (req, res) => {
   res.json({ ok: true });
 });
 
-adminRouter.get('/settings', (_req, res) => {
+const serverSettings = () => {
   const row = get<{ value: string }>("SELECT value FROM settings WHERE key = 'allow_registration'");
-  res.json({ allowRegistration: row?.value === 'true' });
+  return { allowRegistration: row?.value === 'true', ...publicTranslateConfig() };
+};
+
+adminRouter.get('/settings', (_req, res) => {
+  res.json(serverSettings());
 });
 
+const settingsPatch = translatePatchSchema
+  .extend({ allowRegistration: z.boolean().optional() })
+  .refine((patch) => Object.keys(patch).length > 0, 'Không có cài đặt nào để lưu');
+
 adminRouter.put('/settings', (req, res) => {
-  const { allowRegistration } = z.object({ allowRegistration: z.boolean() }).parse(req.body);
-  run("UPDATE settings SET value = ? WHERE key = 'allow_registration'", String(allowRegistration));
-  res.json({ allowRegistration });
+  const { allowRegistration, ...translation } = settingsPatch.parse(req.body);
+  if (allowRegistration !== undefined) {
+    run("UPDATE settings SET value = ? WHERE key = 'allow_registration'", String(allowRegistration));
+  }
+  if (Object.keys(translation).length) updateTranslateConfig(translation);
+  res.json(serverSettings());
+});
+
+adminRouter.get('/tense-reports', (_req, res) => {
+  res.json(listReports());
 });

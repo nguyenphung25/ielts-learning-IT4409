@@ -69,7 +69,7 @@ test('chỉ quản trị viên được đổi quyền và đóng đăng ký', a
   assert.equal(users.status, 200);
   assert.equal('password_hash' in (await users.json())[0], false);
   await request('/admin/settings', sid, { allowRegistration: false }, 'PUT');
-  assert.deepEqual(await (await request('/admin/settings', sid)).json(), { allowRegistration: false });
+  assert.equal((await (await request('/admin/settings', sid)).json()).allowRegistration, false);
   assert.equal((await request('/auth/register', '', { ...account, email: 'c@example.org' })).status, 403);
   assert.equal((await request('/auth/login', '', account)).status, 200);
 });

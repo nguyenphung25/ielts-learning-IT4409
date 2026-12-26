@@ -1,6 +1,7 @@
 import { all, get, run } from '../db/index.ts';
 import { HttpError } from '../lib/errors.ts';
 import { addXp, XP } from './activity.ts';
+import { translate } from './translate.ts';
 
 export interface WordRow {
   id: number;
@@ -100,7 +101,7 @@ const SORTS = {
 
 export function listWords(
   userId: number,
-  p: { q?: string; status?: 'new' | 'learning' | 'known'; sort?: keyof typeof SORTS },
+  p: { q?: string; status?: 'new' | 'learning' | 'known'; sort?: keyof typeof SORTS; source?: WordRow['source'] },
 ) {
   const where = ['user_id = ?'];
   const params: (string | number)[] = [userId];
@@ -112,6 +113,10 @@ export function listWords(
   if (p.status === 'new') where.push('known = 0 AND state = 0');
   if (p.status === 'learning') where.push('known = 0 AND state > 0');
   if (p.status === 'known') where.push('known = 1');
+  if (p.source) {
+    where.push('source = ?');
+    params.push(p.source);
+  }
 
   // ORDER BY lấy từ bảng SORTS cố định để tránh SQL injection
   const order = SORTS[p.sort ?? 'newest'];
@@ -145,4 +150,69 @@ export function deleteWord(userId: number, id: number) {
   // Luôn kèm user_id để không cho xoá từ của người dùng khác
   const r = run('DELETE FROM words WHERE id = ? AND user_id = ?', id, userId);
   if (!r.changes) throw new HttpError(404, 'Không tìm thấy từ');
+}
+
+interface PhraseRow {
+  id: number;
+  phrase: string;
+  meaning_vi: string;
+  note: string;
+  sentence: string;
+  video_id: string | null;
+  video_time: number | null;
+  created_at: string;
+}
+
+function toPhrase(r: PhraseRow) {
+  return {
+    id: r.id,
+    phrase: r.phrase,
+    meaningVi: r.meaning_vi,
+    note: r.note,
+    sentence: r.sentence,
+    videoId: r.video_id,
+    videoTime: r.video_time,
+    createdAt: r.created_at,
+  };
+}
+
+export function listPhrases(userId: number, q?: string) {
+  const where = ['user_id = ?'];
+  const params: (string | number)[] = [userId];
+  if (q) {
+    where.push('(phrase LIKE ? OR meaning_vi LIKE ? OR note LIKE ?)');
+    params.push(`%${q}%`, `%${q}%`, `%${q}%`);
+  }
+  const rows = all<PhraseRow>(
+    `SELECT * FROM phrases WHERE ${where.join(' AND ')} ORDER BY created_at DESC, id DESC LIMIT 500`,
+    ...params,
+  );
+  return { items: rows.map(toPhrase), total: rows.length };
+}
+
+export async function addPhrase(
+  userId: number,
+  input: { phrase: string; meaningVi?: string; note?: string; sentence?: string; videoId?: string; videoTime?: number },
+) {
+  const phrase = input.phrase.trim();
+  if (!phrase) throw new HttpError(400, 'Thiếu mẫu câu');
+  const meaningVi = input.meaningVi?.trim() || (await translate(phrase));
+
+  const r = run(
+    `INSERT INTO phrases (user_id, phrase, meaning_vi, note, sentence, video_id, video_time)
+     VALUES (?, ?, ?, ?, ?, ?, ?)`,
+    userId,
+    phrase,
+    meaningVi,
+    input.note?.trim() ?? '',
+    input.sentence?.trim() ?? '',
+    input.videoId ?? null,
+    input.videoTime ?? null,
+  );
+  return toPhrase(get<PhraseRow>('SELECT * FROM phrases WHERE id = ?', Number(r.lastInsertRowid))!);
+}
+
+export function deletePhrase(userId: number, id: number) {
+  const r = run('DELETE FROM phrases WHERE id = ? AND user_id = ?', id, userId);
+  if (!r.changes) throw new HttpError(404, 'Không tìm thấy mẫu câu');
 }

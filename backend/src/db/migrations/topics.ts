@@ -32,4 +32,13 @@ export const topics = [
       );
     `,
   },
+  {
+    // user_id NULL = bộ chung; có giá trị = bộ riêng của người dùng.
+    id: 'topics-002',
+    sql: `
+      ALTER TABLE topics ADD COLUMN user_id INTEGER REFERENCES users(id) ON DELETE CASCADE;
+      ALTER TABLE topics ADD COLUMN description TEXT NOT NULL DEFAULT '';
+      CREATE INDEX idx_topics_user ON topics(user_id);
+    `,
+  },
 ];

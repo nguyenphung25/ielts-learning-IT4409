@@ -7,6 +7,7 @@ import { speak } from '../lib/speak.ts';
 import type { Word, WordStatus } from '../types/words.ts';
 import WordDetail from '../components/word/WordDetail.tsx';
 import AddWordForm from '../components/word/AddWordForm.tsx';
+import PhrasesTab from '../components/word/PhrasesTab.tsx';
 import Spinner from '../components/ui/Spinner.tsx';
 import Empty from '../components/ui/Empty.tsx';
 import ErrorBox from '../components/ui/ErrorBox.tsx';
@@ -42,6 +43,18 @@ function downloadCsv(items: Word[]) {
   URL.revokeObjectURL(a.href);
 }
 
+/** Xuất tệp Anki: mỗi dòng một thẻ, các cột ngăn bằng tab: từ, nghĩa, IPA, câu ví dụ. */
+function downloadAnki(items: Word[]) {
+  const clean = (s: string) => s.replace(/[\t\r\n]+/g, ' ');
+  const text = items.map((w) => [w.word, w.meaningVi, w.ipa, w.sentence].map(clean).join('\t')).join('\n');
+  const a = Object.assign(document.createElement('a'), {
+    href: URL.createObjectURL(new Blob([text], { type: 'text/plain;charset=utf-8' })),
+    download: 'so-tu-anki.txt',
+  });
+  a.click();
+  URL.revokeObjectURL(a.href);
+}
+
 /** Đợi người dùng ngừng gõ 300ms mới gọi API để giảm tải. */
 function useDebounced<T>(value: T, ms = 300) {
   const [v, setV] = useState(value);
@@ -53,24 +66,48 @@ function useDebounced<T>(value: T, ms = 300) {
 }
 
 export default function Notebook() {
+  const [tab, setTab] = useState<'words' | 'phrases'>('words');
+
+  return (
+    <div className="space-y-3">
+      <div role="group" aria-label="Loại nội dung" className="flex flex-wrap gap-2">
+        {([['words', 'Từ vựng'], ['phrases', 'Mẫu câu & cụm từ']] as const).map(([key, label]) => (
+          <button
+            key={key}
+            type="button"
+            className={tab === key ? 'btn-primary' : 'btn-ghost'}
+            aria-pressed={tab === key}
+            onClick={() => setTab(key)}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+      {tab === 'words' ? <WordsTab /> : <PhrasesTab />}
+    </div>
+  );
+}
+
+function WordsTab() {
   const [text, setText] = useState('');
   const q = useDebounced(text);
   const [status, setStatus] = useState<WordStatus | ''>('');
   const [sort, setSort] = useState('newest');
+  const [source, setSource] = useState<Word['source'] | ''>('');
   const [open, setOpen] = useState<Word | null>(null);
   const [adding, setAdding] = useState(false);
 
   const list = useQuery({
-    queryKey: ['words', q, status, sort],
-    queryFn: () => listWords({ q, status, sort }),
+    queryKey: ['words', q, status, sort, source],
+    queryFn: () => listWords({ q, status, sort, source }),
     placeholderData: (prev) => prev,
   });
 
   return (
     <div className="space-y-3">
-      <div className="flex gap-2">
+      <div className="flex flex-wrap gap-2">
         <input
-          className="input"
+          className="input min-w-48 flex-1"
           placeholder="Tìm từ hoặc nghĩa"
           value={text}
           onChange={(e) => setText(e.target.value)}
@@ -85,6 +122,11 @@ export default function Notebook() {
             onClick={() => downloadCsv(list.data!.items)}
           >
             <Download size={18} /> Xuất CSV
+          </button>
+        )}
+        {!!list.data?.items.length && (
+          <button type="button" className="btn-ghost shrink-0" onClick={() => downloadAnki(list.data!.items)}>
+            <Download size={18} /> Xuất Anki (.txt)
           </button>
         )}
       </div>
@@ -102,6 +144,17 @@ export default function Notebook() {
         ))}
         <select
           className="input ml-auto w-auto"
+          value={source}
+          onChange={(e) => setSource(e.target.value as Word['source'] | '')}
+          aria-label="Nguồn từ"
+        >
+          <option value="">Mọi nguồn</option>
+          <option value="video">Từ video</option>
+          <option value="topic">Từ chủ đề</option>
+          <option value="manual">Thêm tay</option>
+        </select>
+        <select
+          className="input w-auto"
           value={sort}
           onChange={(e) => setSort(e.target.value)}
           aria-label="Sắp xếp"
@@ -116,8 +169,8 @@ export default function Notebook() {
       {list.error && <ErrorBox error={list.error} onRetry={list.refetch} />}
       {list.data && !list.data.items.length && (
         <Empty
-          title="Sổ từ đang trống"
-          hint="Xem video và bấm vào từ trong phụ đề để lưu"
+          title={q || status || source ? 'Không có từ phù hợp' : 'Sổ từ đang trống'}
+          hint={q || status || source ? 'Thử đổi từ khoá hoặc bộ lọc' : 'Xem video và bấm vào từ trong phụ đề để lưu'}
           action={
             <Link className="btn-primary" to="/explore">
               Xem video

@@ -3,6 +3,8 @@ export interface Topic {
   name: string;
   nameVi: string;
   icon: string;
+  description: string;
+  isCustom: boolean;
   wordCount: number;
   inNotebook: number;
 }

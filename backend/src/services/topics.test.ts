@@ -2,7 +2,11 @@ import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 import { afterEach, beforeEach, test } from 'node:test';
 import { topics } from '../db/migrations/topics.ts';
-import { addToNotebook, configureTopics, getTopic, getTopicWords, listTopics, markSeen, seedTopics } from './topics.ts';
+import {
+  addToNotebook, addWordToCustomTopic, configureTopics, createCustomTopic, deleteCustomTopic, getTopic,
+  getTopicWords, listTopics, markSeen, removeWordFromCustomTopic, seedTopics, TopicConflictError,
+  TopicForbiddenError, TopicNotFoundError,
+} from './topics.ts';
 
 let connection: DatabaseSync;
 const user = 1;
@@ -44,13 +48,17 @@ beforeEach(() => {
 
 afterEach(() => connection.close());
 
-test('nạp lại 10 chủ đề giữ nguyên 400 từ, ID và tiến độ', () => {
+test('nạp lại 26 chủ đề giữ nguyên 1040 từ, ID và tiến độ', () => {
   const first = getTopic(user, 'education').words[0];
   markSeen(user, 'education', first.id, true);
   seedTopics();
 
-  assert.equal(listTopics(user).length, 10);
-  assert.equal(listTopics(user).reduce((sum, topic) => sum + topic.wordCount, 0), 400);
+  const all = listTopics(user);
+  assert.equal(all.length, 26);
+  assert.equal(new Set(all.map((topic) => topic.slug)).size, 26);
+  assert.equal(all.reduce((sum, topic) => sum + topic.wordCount, 0), 1040);
+  assert.ok(all.every((topic) => !topic.isCustom));
+  assert.ok(getTopicWords('fashion').every((word) => word.word && word.meaningVi && word.ipa && word.example));
   assert.deepEqual(getTopic(user, 'education').words[0], { ...first, seen: 'known' });
   assert.equal(getTopic(2, 'education').words[0].seen, null);
 });
@@ -79,4 +87,52 @@ test('getTopicWords trả từ, IPA, nghĩa và ví dụ cho mảng luyện tậ
   assert.equal(words.length, 40);
   assert.ok(words.every((word) => word.word && word.meaningVi && word.ipa && word.example));
   assert.throws(() => getTopicWords('chua-ton-tai'), /Không có chủ đề/);
+});
+
+test('tạo bộ từ riêng, thêm và xoá từ, học rồi xoá cả bộ', () => {
+  const topic = createCustomTopic(user, { name: 'Đồ dùng học tập', description: ' Của tôi ' });
+  assert.match(topic.slug, /^custom-1-do-dung-hoc-tap-[0-9a-f]{8}$/);
+  assert.equal(topic.isCustom, true);
+  assert.equal(topic.description, 'Của tôi');
+  assert.notEqual(createCustomTopic(user, { name: 'Đồ dùng học tập' }).slug, topic.slug);
+  assert.match(createCustomTopic(user, { name: '!!!'.repeat(20) }).slug, /^custom-1-[0-9a-f]{8}$/);
+
+  const { id } = addWordToCustomTopic(user, topic.slug, { word: ' Ruler ', meaningVi: 'thước kẻ' });
+  assert.throws(() => addWordToCustomTopic(user, topic.slug, { word: 'ruler', meaningVi: 'x' }), TopicConflictError);
+  assert.equal(getTopic(user, topic.slug).words[0].word, 'ruler');
+  assert.equal(getTopicWords(topic.slug, user).length, 1);
+  markSeen(user, topic.slug, id, false);
+  assert.equal(addToNotebook(user, topic.slug).added, 1);
+
+  seedTopics();
+  assert.equal(getTopic(user, topic.slug).words.length, 1);
+
+  removeWordFromCustomTopic(user, topic.slug, id);
+  assert.throws(() => removeWordFromCustomTopic(user, topic.slug, id), TopicNotFoundError);
+  deleteCustomTopic(user, topic.slug);
+  assert.throws(() => getTopic(user, topic.slug), TopicNotFoundError);
+});
+
+test('bộ từ riêng không lộ cho người khác và không sửa được bộ chung', () => {
+  const { slug } = createCustomTopic(user, { name: 'Bí mật' });
+  const { id } = addWordToCustomTopic(user, slug, { word: 'secret', meaningVi: 'bí mật' });
+
+  assert.ok(!listTopics(2).some((topic) => topic.slug === slug));
+  assert.equal(listTopics(user).at(-1)?.slug, slug);
+  for (const action of [
+    () => getTopic(2, slug),
+    () => getTopicWords(slug),
+    () => getTopicWords(slug, 2),
+    () => addToNotebook(2, slug),
+    () => markSeen(2, slug, id, true),
+    () => addWordToCustomTopic(2, slug, { word: 'x', meaningVi: 'y' }),
+    () => removeWordFromCustomTopic(2, slug, id),
+    () => deleteCustomTopic(2, slug),
+  ]) assert.throws(action, TopicNotFoundError);
+
+  const shared = getTopic(user, 'education').words[0];
+  assert.throws(() => deleteCustomTopic(user, 'education'), TopicForbiddenError);
+  assert.throws(() => addWordToCustomTopic(user, 'education', { word: 'x', meaningVi: 'y' }), TopicForbiddenError);
+  assert.throws(() => removeWordFromCustomTopic(user, 'education', shared.id), TopicForbiddenError);
+  assert.throws(() => removeWordFromCustomTopic(user, slug, shared.id), TopicNotFoundError);
 });

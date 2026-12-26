@@ -52,4 +52,21 @@ export const words: Migration[] = [
       );
     `,
   },
+  {
+    id: 'words-002',
+    sql: `
+      CREATE TABLE phrases (
+        id          INTEGER PRIMARY KEY AUTOINCREMENT,
+        user_id     INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        phrase      TEXT NOT NULL,
+        meaning_vi  TEXT NOT NULL DEFAULT '',
+        note        TEXT NOT NULL DEFAULT '',
+        sentence    TEXT NOT NULL DEFAULT '',
+        video_id    TEXT,
+        video_time  REAL,
+        created_at  TEXT NOT NULL DEFAULT (datetime('now'))
+      );
+      CREATE INDEX idx_phrases_user ON phrases(user_id, created_at);
+    `,
+  },
 ];

@@ -10,7 +10,7 @@ export function MobileMenu() {
   const { key } = useLocation();
   useEffect(() => setOpen(false), [key]);
   return (
-    <div className="md:hidden">
+    <div className="lg:hidden">
       <button type="button" onClick={() => setOpen(true)} aria-label="Mở trình đơn"
         className="grid size-10 place-items-center rounded-xl text-muted transition hover:bg-surface-2 hover:text-ink active:scale-95">
         <Menu size={20} />
@@ -27,7 +27,7 @@ export function MobileMenu() {
 
 export default function BottomNav() {
   return (
-    <nav aria-label="Điều hướng di động" className="glass fixed inset-x-0 bottom-0 z-20 grid grid-cols-5 border-t border-line pb-[env(safe-area-inset-bottom)] md:hidden">
+    <nav aria-label="Điều hướng di động" className="glass fixed inset-x-0 bottom-0 z-20 grid grid-cols-5 border-t border-line pb-[env(safe-area-inset-bottom)] lg:hidden">
       {NAV.filter((item) => item.mobile).map(({ to, label, icon: Icon }) => (
         <NavLink key={to} to={to} end={to === '/'}
           className={({ isActive }) => `flex flex-col items-center gap-0.5 pt-2 pb-1.5 text-[11px] font-semibold ${isActive

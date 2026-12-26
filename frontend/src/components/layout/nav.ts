@@ -6,12 +6,14 @@ interface NavItem {
   icon: LucideIcon;
   mobile: boolean;
   group?: string;
+  /** Đường dẫn khác cũng tính là đang ở mục này */
+  also?: string[];
 }
 
 export const NAV: NavItem[] = [
   { to: '/', label: 'Trang chủ', icon: LayoutDashboard, mobile: true, group: 'Hằng ngày' },
   { to: '/review', label: 'Ôn tập', icon: Layers, mobile: true, group: 'Hằng ngày' },
-  { to: '/explore', label: 'Khám phá', icon: Compass, mobile: true, group: 'Nghe & xem' },
+  { to: '/explore', label: 'Khám phá', icon: Compass, mobile: true, group: 'Nghe & xem', also: ['/watch'] },
   { to: '/notebook', label: 'Sổ từ', icon: BookMarked, mobile: true, group: 'Từ vựng & luyện tập' },
   { to: '/topics', label: 'Chủ đề', icon: Shapes, mobile: true, group: 'Từ vựng & luyện tập' },
   { to: '/practice', label: 'Luyện tập', icon: Target, mobile: false, group: 'Từ vựng & luyện tập' },

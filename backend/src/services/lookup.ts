@@ -81,13 +81,20 @@ async function fetchDict(word: string): Promise<DictData | null> {
   return data;
 }
 
-/** Thử lần lượt các dạng gốc, lấy dạng đầu tiên có trong từ điển. */
+/** Thử lần lượt các dạng gốc, lấy dạng đầu tiên có trong từ điển. Cụm nhiều từ thì không tách đuôi. */
 export async function lookupDict(word: string): Promise<{ lemma: string; data: DictData | null }> {
-  for (const c of candidates(word)) {
+  const clean = word.toLowerCase().trim();
+  const parts = clean.split(/\s+/);
+  if (parts.length > 3) return { lemma: clean, data: null };
+  if (parts.length > 1) {
+    const data = await fetchDict(clean).catch(() => null);
+    return { lemma: clean, data };
+  }
+  for (const c of candidates(clean)) {
     const data = await fetchDict(c).catch(() => null);
     if (data) return { lemma: c, data };
   }
-  return { lemma: word.toLowerCase().trim(), data: null };
+  return { lemma: clean, data: null };
 }
 
 /** Tra cứu song song từ điển, nghĩa của từ và bản dịch câu ngữ cảnh. */

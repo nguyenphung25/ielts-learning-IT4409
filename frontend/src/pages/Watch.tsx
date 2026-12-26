@@ -236,7 +236,16 @@ export default function Watch() {
               ))}
             </div>
             {tab === 'watch' ? (
-              <Transcript sentences={sentences} current={cur} statuses={statuses} onPick={(s) => jumpTo(s.i)} />
+              <Transcript
+                sentences={sentences}
+                current={cur}
+                statuses={statuses}
+                onPick={(s) => jumpTo(s.i)}
+                onWord={(word, rect, sentence) => {
+                  controls.pause();
+                  setPicked({ word, rect, sentence });
+                }}
+              />
             ) : (
               <div role="tabpanel" className="min-h-0 flex-1 overflow-y-auto">
                 {/* key = số câu: đổi câu thì tạo bảng mới, không giữ kết quả của câu cũ */}

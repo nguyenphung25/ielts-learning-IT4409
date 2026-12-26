@@ -52,4 +52,49 @@ export const words: Migration[] = [
       );
     `,
   },
+  {
+    id: 'words-002',
+    sql: `
+      CREATE TABLE phrases (
+        id          INTEGER PRIMARY KEY AUTOINCREMENT,
+        user_id     INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        phrase      TEXT NOT NULL,
+        meaning_vi  TEXT NOT NULL DEFAULT '',
+        note        TEXT NOT NULL DEFAULT '',
+        sentence    TEXT NOT NULL DEFAULT '',
+        video_id    TEXT,
+        video_time  REAL,
+        created_at  TEXT NOT NULL DEFAULT (datetime('now'))
+      );
+      CREATE INDEX idx_phrases_user ON phrases(user_id, created_at);
+    `,
+  },
+  {
+    // ALTER TABLE không nhận mặc định tính toán, nên due dùng mốc quá khứ cố định: mẫu câu mới đến hạn ngay.
+    id: 'words-003',
+    sql: `
+      ALTER TABLE phrases ADD COLUMN due TEXT NOT NULL DEFAULT '1970-01-01T00:00:00.000Z';
+      ALTER TABLE phrases ADD COLUMN stability REAL NOT NULL DEFAULT 0;
+      ALTER TABLE phrases ADD COLUMN difficulty REAL NOT NULL DEFAULT 0;
+      ALTER TABLE phrases ADD COLUMN elapsed_days INTEGER NOT NULL DEFAULT 0;
+      ALTER TABLE phrases ADD COLUMN scheduled_days INTEGER NOT NULL DEFAULT 0;
+      ALTER TABLE phrases ADD COLUMN learning_steps INTEGER NOT NULL DEFAULT 0;
+      ALTER TABLE phrases ADD COLUMN reps INTEGER NOT NULL DEFAULT 0;
+      ALTER TABLE phrases ADD COLUMN lapses INTEGER NOT NULL DEFAULT 0;
+      ALTER TABLE phrases ADD COLUMN state INTEGER NOT NULL DEFAULT 0;
+      ALTER TABLE phrases ADD COLUMN last_review TEXT;
+      CREATE INDEX idx_phrases_due ON phrases(user_id, state, due);
+
+      -- Để tính hạn mức mẫu câu mới mỗi ngày
+      CREATE TABLE phrase_logs (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        phrase_id INTEGER NOT NULL REFERENCES phrases(id) ON DELETE CASCADE,
+        rating INTEGER NOT NULL CHECK (rating BETWEEN 1 AND 4),
+        state_before INTEGER NOT NULL,
+        reviewed_at TEXT NOT NULL
+      );
+      CREATE INDEX idx_phrase_logs_user ON phrase_logs(user_id, state_before, reviewed_at);
+    `,
+  },
 ];

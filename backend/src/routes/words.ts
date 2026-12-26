@@ -51,6 +51,7 @@ wordsRouter.get('/words', (req, res) => {
       q: z.string().trim().max(60).optional(),
       status: z.enum(['new', 'learning', 'known']).optional(),
       sort: z.enum(['newest', 'az', 'due']).optional(),
+      source: z.enum(['video', 'manual', 'topic']).optional(),
     })
     .parse(req.query);
   res.json(words.listWords(uid(res), p));
@@ -69,5 +70,29 @@ wordsRouter.patch('/words/:id', (req, res) => {
 
 wordsRouter.delete('/words/:id', (req, res) => {
   words.deleteWord(uid(res), idParam.parse(req.params.id));
+  res.json({ ok: true });
+});
+
+const phraseSchema = z.object({
+  phrase: z.string().trim().min(1).max(300),
+  meaningVi: z.string().max(500).optional(),
+  note: z.string().max(1000).optional(),
+  sentence: z.string().max(500).optional(),
+  videoId: z.string().regex(/^[\w-]{11}$/).optional(),
+  videoTime: z.number().min(0).optional(),
+});
+
+wordsRouter.get('/phrases', (req, res) => {
+  const { q } = z.object({ q: z.string().trim().max(60).optional() }).parse(req.query);
+  res.json(words.listPhrases(uid(res), q));
+});
+
+wordsRouter.post('/phrases', async (req, res) => {
+  const phrase = await words.addPhrase(uid(res), phraseSchema.parse(req.body));
+  res.status(201).json({ phrase });
+});
+
+wordsRouter.delete('/phrases/:id', (req, res) => {
+  words.deletePhrase(uid(res), idParam.parse(req.params.id));
   res.json({ ok: true });
 });

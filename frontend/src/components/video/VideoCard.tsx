@@ -11,33 +11,36 @@ export default function VideoCard({ v, to = `/watch/${v.id}`, badge, progress }:
   return (
     <Link
       to={to}
-      className="card group block overflow-hidden p-0 transition-colors hover:border-indigo-300 dark:hover:border-indigo-700"
+      className="card card-hover group flex h-full flex-col overflow-hidden p-0"
     >
-      <div className="relative">
+      <div className="relative aspect-video overflow-hidden bg-surface-3">
         <img
           src={v.thumbnail}
           alt=""
           loading="lazy"
-          className="aspect-video w-full bg-slate-200 object-cover dark:bg-slate-800"
+          className="size-full object-cover transition-transform duration-500 group-hover:scale-105"
         />
+        <span aria-hidden="true" className="absolute inset-0 grid place-items-center opacity-0 transition group-hover:bg-black/15 group-hover:opacity-100">
+          <span className="rounded-full bg-white/95 px-3 py-1.5 text-xs font-bold text-brand-700 shadow-lift">▶ Học với video này</span>
+        </span>
         {v.duration && (
-          <span className="absolute right-2 bottom-2 rounded-md bg-black/75 px-1.5 py-0.5 text-xs font-bold text-white">
+          <span className="absolute right-2 bottom-2 rounded-md bg-black/80 px-1.5 py-0.5 text-xs font-bold text-white">
             {v.duration}
           </span>
         )}
         {progress !== undefined && (
           <div className="absolute inset-x-0 bottom-0 h-1 bg-black/30">
-            <div className="h-full bg-red-600" style={{ width: `${Math.min(100, Math.max(2, progress * 100))}%` }} />
+            <div className="h-full bg-orange-500" style={{ width: `${Math.min(100, Math.max(2, progress * 100))}%` }} />
           </div>
         )}
         {badge && (
-          <span className="absolute top-2 left-2 rounded-md bg-indigo-600 px-1.5 py-0.5 text-xs font-bold text-white">
+          <span className="absolute top-2 left-2 rounded-md bg-brand-600 px-1.5 py-0.5 text-xs font-bold text-white">
             {badge}
           </span>
         )}
       </div>
       <div className="space-y-1 p-3">
-        <p className="line-clamp-2 font-bold group-hover:text-indigo-700 dark:group-hover:text-indigo-300">{v.title}</p>
+        <p className="line-clamp-2 text-[15px] font-bold leading-snug text-ink group-hover:text-brand-700 dark:group-hover:text-brand-300">{v.title}</p>
         <p className="muted truncate text-sm">{v.channel}</p>
       </div>
     </Link>

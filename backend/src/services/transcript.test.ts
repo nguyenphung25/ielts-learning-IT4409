@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { cleanText, segmentSentences, wordsFromJson3 } from './transcript-parse.ts';
+import { cleanText, parseSrtOrVtt, segmentSentences, wordsFromJson3 } from './transcript-parse.ts';
 
 const w = (text: string, start: number, step = 0.3) =>
   text.split(' ').map((x, k) => ({ w: x, s: start + k * step, e: start + (k + 1) * step }));
@@ -50,4 +50,26 @@ test('json3 phụ đề tự động: dùng mốc riêng của từng từ', () 
   });
   assert.deepEqual(words.map((x) => [x.w, x.s]), [['so', 2], ['today', 2.4], ['we', 2.9]]);
   assert.equal(words[2].e, 5);
+});
+
+test('srt: bỏ số thứ tự và thẻ, ghép câu bị ngắt qua hai cue', () => {
+  const s = parseSrtOrVtt(
+    '\uFEFF1\r\n00:00:01,000 --> 00:00:03,000\r\n<i>Hello there, my</i>\r\n\r\n2\r\n00:00:03,000 --> 00:00:05,000\r\nfriend. Tom &amp; I are here.\r\n',
+  );
+  assert.deepEqual(s.map((x) => x.text), ['Hello there, my friend.', 'Tom & I are here.']);
+  assert.equal(s[0].i, 0);
+  assert.equal(s[0].start, 1);
+  assert.equal(s[1].end, 5);
+  assert.deepEqual(s[1].words.map((w) => w.w), ['Tom', '&', 'I', 'are', 'here.']);
+});
+
+test('vtt: mốc không có giờ, bỏ header, NOTE và cài đặt vị trí', () => {
+  const s = parseSrtOrVtt('WEBVTT\n\nNOTE ghi chú\n\nintro\n00:02.500 --> 00:04.000 align:start\n<v Ann>Good morning.\n');
+  assert.deepEqual(s.map((x) => [x.start, x.end, x.text]), [[2.5, 4, 'Good morning.']]);
+});
+
+test('srt thiếu dòng trống giữa các cue; nội dung rác trả mảng rỗng', () => {
+  const s = parseSrtOrVtt('1\n00:00:01,000 --> 00:00:02,000\nOne.\n2\n00:00:02,000 --> 00:00:03,000\nTwo.');
+  assert.deepEqual(s.map((x) => x.text), ['One.', 'Two.']);
+  assert.deepEqual(parseSrtOrVtt('không phải phụ đề'), []);
 });

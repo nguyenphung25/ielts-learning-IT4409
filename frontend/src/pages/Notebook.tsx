@@ -2,14 +2,18 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { Download, Play, Plus, Volume2 } from 'lucide-react';
+import { toast } from 'sonner';
 import { listWords } from '../api/words.ts';
 import { speak } from '../lib/speak.ts';
 import type { Word, WordStatus } from '../types/words.ts';
 import WordDetail from '../components/word/WordDetail.tsx';
 import AddWordForm from '../components/word/AddWordForm.tsx';
+import PhrasesTab from '../components/word/PhrasesTab.tsx';
 import Spinner from '../components/ui/Spinner.tsx';
 import Empty from '../components/ui/Empty.tsx';
 import ErrorBox from '../components/ui/ErrorBox.tsx';
+import { Emoji3D } from '../components/ui/Emoji3D.tsx';
+import { cn } from '../lib/cn.ts';
 
 const TABS: { key: WordStatus | ''; label: string }[] = [
   { key: '', label: 'Tất cả' },
@@ -17,6 +21,12 @@ const TABS: { key: WordStatus | ''; label: string }[] = [
   { key: 'learning', label: 'Đang học' },
   { key: 'known', label: 'Đã thuộc' },
 ];
+
+const STATUS_STYLES: Record<WordStatus, { label: string; dot: string; badge: string }> = {
+  new: { label: 'Mới', dot: 'bg-sky-500', badge: 'bg-sky-100 text-sky-800 dark:bg-sky-500/15 dark:text-sky-300' },
+  learning: { label: 'Đang học', dot: 'bg-amber-500', badge: 'bg-amber-100 text-amber-800 dark:bg-amber-500/15 dark:text-amber-300' },
+  known: { label: 'Đã thuộc', dot: 'bg-emerald-500', badge: 'bg-emerald-100 text-emerald-800 dark:bg-emerald-500/15 dark:text-emerald-300' },
+};
 
 const SOURCE_LABELS: Record<'video' | 'manual' | 'topic', string> = {
   video: 'Video',
@@ -40,6 +50,20 @@ function downloadCsv(items: Word[]) {
   });
   a.click();
   URL.revokeObjectURL(a.href);
+  toast.success(`Đã xuất ${items.length} từ ra file CSV.`);
+}
+
+/** Xuất tệp Anki: mỗi dòng một thẻ, các cột ngăn bằng tab: từ, nghĩa, IPA, câu ví dụ. */
+function downloadAnki(items: Word[]) {
+  const clean = (s: string) => s.replace(/[\t\r\n]+/g, ' ');
+  const text = items.map((w) => [w.word, w.meaningVi, w.ipa, w.sentence].map(clean).join('\t')).join('\n');
+  const a = Object.assign(document.createElement('a'), {
+    href: URL.createObjectURL(new Blob([text], { type: 'text/plain;charset=utf-8' })),
+    download: 'so-tu-anki.txt',
+  });
+  a.click();
+  URL.revokeObjectURL(a.href);
+  toast.success(`Đã xuất ${items.length} thẻ cho Anki.`);
 }
 
 /** Đợi người dùng ngừng gõ 300ms mới gọi API để giảm tải. */
@@ -53,24 +77,55 @@ function useDebounced<T>(value: T, ms = 300) {
 }
 
 export default function Notebook() {
+  const [tab, setTab] = useState<'words' | 'phrases'>('words');
+
+  return (
+    <div className="space-y-4">
+      <header className="flex items-center gap-3">
+        <Emoji3D emoji="📖" size={56} />
+        <div>
+          <h1 className="text-2xl font-black sm:text-3xl">Sổ từ vựng</h1>
+          <p className="muted text-sm">Từ và mẫu câu bạn đã lưu để ôn lại.</p>
+        </div>
+      </header>
+      <div role="group" aria-label="Loại nội dung" className="flex w-fit max-w-full gap-1 rounded-2xl bg-surface-2 p-1">
+        {([['words', 'Từ vựng'], ['phrases', 'Mẫu câu & cụm từ']] as const).map(([key, label]) => (
+          <button
+            key={key}
+            type="button"
+            className={cn('rounded-xl px-4 py-2 font-display text-sm font-extrabold transition', tab === key ? 'bg-surface text-ink shadow-soft' : 'text-muted hover:text-ink')}
+            aria-pressed={tab === key}
+            onClick={() => setTab(key)}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+      {tab === 'words' ? <WordsTab /> : <PhrasesTab />}
+    </div>
+  );
+}
+
+function WordsTab() {
   const [text, setText] = useState('');
   const q = useDebounced(text);
   const [status, setStatus] = useState<WordStatus | ''>('');
   const [sort, setSort] = useState('newest');
+  const [source, setSource] = useState<Word['source'] | ''>('');
   const [open, setOpen] = useState<Word | null>(null);
   const [adding, setAdding] = useState(false);
 
   const list = useQuery({
-    queryKey: ['words', q, status, sort],
-    queryFn: () => listWords({ q, status, sort }),
+    queryKey: ['words', q, status, sort, source],
+    queryFn: () => listWords({ q, status, sort, source }),
     placeholderData: (prev) => prev,
   });
 
   return (
     <div className="space-y-3">
-      <div className="flex gap-2">
+      <div className="flex flex-wrap gap-2">
         <input
-          className="input"
+          className="input min-w-48 flex-1"
           placeholder="Tìm từ hoặc nghĩa"
           value={text}
           onChange={(e) => setText(e.target.value)}
@@ -87,6 +142,11 @@ export default function Notebook() {
             <Download size={18} /> Xuất CSV
           </button>
         )}
+        {!!list.data?.items.length && (
+          <button type="button" className="btn-ghost shrink-0" onClick={() => downloadAnki(list.data!.items)}>
+            <Download size={18} /> Xuất Anki (.txt)
+          </button>
+        )}
       </div>
 
       <div className="flex flex-wrap items-center gap-2">
@@ -94,14 +154,30 @@ export default function Notebook() {
           <button
             key={t.key}
             type="button"
-            className={status === t.key ? 'btn-primary' : 'btn-ghost'}
+            className={cn(
+              'inline-flex min-h-9 items-center gap-2 rounded-full border px-3.5 text-sm font-bold transition',
+              status === t.key ? 'border-ink bg-ink text-bg' : 'border-line bg-surface text-muted hover:text-ink',
+            )}
+            aria-pressed={status === t.key}
             onClick={() => setStatus(t.key)}
           >
+            {t.key && <span aria-hidden="true" className={cn('size-2 rounded-full', STATUS_STYLES[t.key].dot)} />}
             {t.label}
           </button>
         ))}
         <select
           className="input ml-auto w-auto"
+          value={source}
+          onChange={(e) => setSource(e.target.value as Word['source'] | '')}
+          aria-label="Nguồn từ"
+        >
+          <option value="">Mọi nguồn</option>
+          <option value="video">Từ video</option>
+          <option value="topic">Từ chủ đề</option>
+          <option value="manual">Thêm tay</option>
+        </select>
+        <select
+          className="input w-auto"
           value={sort}
           onChange={(e) => setSort(e.target.value)}
           aria-label="Sắp xếp"
@@ -116,8 +192,8 @@ export default function Notebook() {
       {list.error && <ErrorBox error={list.error} onRetry={list.refetch} />}
       {list.data && !list.data.items.length && (
         <Empty
-          title="Sổ từ đang trống"
-          hint="Xem video và bấm vào từ trong phụ đề để lưu"
+          title={q || status || source ? 'Không có từ phù hợp' : 'Sổ từ đang trống'}
+          hint={q || status || source ? 'Thử đổi từ khoá hoặc bộ lọc' : 'Xem video và bấm vào từ trong phụ đề để lưu'}
           action={
             <Link className="btn-primary" to="/explore">
               Xem video
@@ -128,36 +204,41 @@ export default function Notebook() {
 
       <ul className="grid grid-cols-1 gap-3 md:grid-cols-2">
         {list.data?.items.map((w) => (
-          <li
-            key={w.id}
-            className="card cursor-pointer hover:border-indigo-400"
-            onClick={() => setOpen(w)}
-          >
-            <div className="flex items-center gap-2">
-              <b className="text-lg">{w.word}</b>
-              <span className="font-mono text-sm text-slate-500">{w.ipa}</span>
-              <span className="rounded bg-slate-100 px-1.5 py-0.5 text-xs text-slate-600">
-                {SOURCE_LABELS[w.source]}
-              </span>
+          <li key={w.id} className="card card-hover cursor-pointer p-4" onClick={() => setOpen(w)}>
+            <div className="flex items-start gap-3">
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-baseline gap-x-2">
+                  {/* Nhấn chuột hoặc Enter đều nổi bọt lên thẻ để mở chi tiết */}
+                  <button type="button" lang="en" className="text-left font-display text-xl font-extrabold">{w.word}</button>
+                  <span className="font-ipa text-sm text-muted">{w.ipa}</span>
+                </div>
+                <div className="mt-1 flex flex-wrap gap-1.5 text-xs font-bold">
+                  <span className={cn('inline-flex items-center gap-1.5 rounded-full px-2 py-0.5', STATUS_STYLES[w.status].badge)}>
+                    <span aria-hidden="true" className={cn('size-1.5 rounded-full', STATUS_STYLES[w.status].dot)} />
+                    {STATUS_STYLES[w.status].label}
+                  </span>
+                  <span className="rounded-full bg-surface-2 px-2 py-0.5 text-muted">{SOURCE_LABELS[w.source]}</span>
+                </div>
+              </div>
               <button
                 type="button"
-                className="btn-ghost ml-auto p-1.5"
+                className="btn-ghost press size-10 shrink-0 p-0"
                 aria-label="Nghe"
                 onClick={(e) => {
                   e.stopPropagation();
                   speak(w.word, w.audio);
                 }}
               >
-                <Volume2 size={16} />
+                <Volume2 size={18} />
               </button>
             </div>
-            <p>{w.meaningVi}</p>
+            <p className="mt-2 font-semibold">{w.meaningVi}</p>
             {w.sentence && (
-              <p className="mt-1 line-clamp-2 text-sm italic text-slate-500">
+              <p className="mt-1 line-clamp-2 text-sm italic text-muted">
                 “{w.sentence}”
                 {w.videoId && (
                   <Link
-                    className="ml-1.5 inline-flex items-center gap-0.5 text-indigo-600 not-italic hover:underline"
+                    className="ml-1.5 inline-flex items-center gap-0.5 text-brand-600 not-italic hover:underline dark:text-brand-300"
                     onClick={(e) => e.stopPropagation()}
                     to={`/watch/${w.videoId}?t=${Math.floor(w.videoTime ?? 0)}`}
                   >

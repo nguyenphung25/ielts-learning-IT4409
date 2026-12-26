@@ -147,3 +147,7 @@ Mở http://localhost:4000 và đăng ký tài khoản quản trị đầu tiên
 Compose chỉ mở cổng trên máy chủ cục bộ. Đặt reverse proxy HTTPS trước cổng này khi triển khai lên tên miền để trình duyệt gửi cookie `Secure` và cho phép dùng micro. Có thể đặt biến `PORT` để đổi cổng phía máy chủ.
 
 SQLite nằm tại `/data/app.db` trong volume `app-data`. Dùng `docker compose down` để dừng dịch vụ và giữ dữ liệu.
+
+## Thuật toán ôn tập
+
+Mô tả FSRS, truy vấn lấy lịch sử `review_logs` và cách sinh câu hỏi cho phần báo cáo nằm trong [docs/algorithm-report.md](./docs/algorithm-report.md).

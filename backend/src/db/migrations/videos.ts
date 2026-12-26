@@ -35,4 +35,25 @@ export const videos: Migration[] = [
       );
     `,
   },
+  {
+    id: 'videos-002',
+    sql: `
+      ALTER TABLE watch_history ADD COLUMN saved INTEGER NOT NULL DEFAULT 0;
+      -- Xoá khỏi lịch sử chỉ ẩn dòng: giữ watch_seconds và mốc thời gian dùng để chống cày XP
+      ALTER TABLE watch_history ADD COLUMN hidden INTEGER NOT NULL DEFAULT 0;
+      -- 'youtube' hoặc 'upload' (người dùng tải file .srt/.vtt lên)
+      ALTER TABLE transcripts ADD COLUMN source TEXT NOT NULL DEFAULT 'youtube';
+
+      -- Ghi chú theo mốc thời gian, riêng của từng người
+      CREATE TABLE video_notes (
+        id          INTEGER PRIMARY KEY AUTOINCREMENT,
+        user_id     INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        video_id    TEXT NOT NULL,
+        time_sec    REAL NOT NULL DEFAULT 0,
+        content     TEXT NOT NULL,
+        created_at  TEXT NOT NULL DEFAULT (datetime('now'))
+      );
+      CREATE INDEX idx_video_notes_user ON video_notes (user_id, video_id, time_sec);
+    `,
+  },
 ];

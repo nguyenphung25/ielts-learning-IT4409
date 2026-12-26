@@ -1,13 +1,14 @@
-import { useEffect, useRef } from 'react';
+import { Fragment, useEffect, useRef } from 'react';
 import type { Sentence } from '../../types/videos.ts';
 import { fmtTime } from './timing.ts';
+import { cn } from '../../lib/cn.ts';
+import { cleanWord } from './SentenceBar.tsx';
 
-export default function Transcript({ sentences, current, onPick, hidden }: {
+export default function Transcript({ sentences, current, statuses, onPick }: {
   sentences: Sentence[];
   current: number;
+  statuses?: ReadonlyMap<string, string>;
   onPick: (s: Sentence) => void;
-  /** Làm mờ chữ (tab Chính tả) để không lộ đáp án */
-  hidden?: boolean;
 }) {
   const listRef = useRef<HTMLOListElement>(null);
   const userScrollAt = useRef(0);
@@ -29,7 +30,7 @@ export default function Transcript({ sentences, current, onPick, hidden }: {
       ref={listRef}
       onWheel={markUserScroll}
       onTouchMove={markUserScroll}
-      className="card relative max-h-[60vh] space-y-1 overflow-y-auto p-2 lg:max-h-[calc(100dvh-8rem)]"
+      className="relative min-h-0 flex-1 space-y-1 overflow-y-auto p-2"
       aria-label="Phụ đề"
     >
       {sentences.map((s) => (
@@ -38,14 +39,21 @@ export default function Transcript({ sentences, current, onPick, hidden }: {
             type="button"
             onClick={() => onPick(s)}
             aria-current={s.i === current ? 'true' : undefined}
-            className={`flex w-full gap-2 rounded-lg px-2 py-1.5 text-left ${
-              s.i === current
-                ? 'bg-indigo-100 font-semibold dark:bg-indigo-900/50'
-                : 'hover:bg-slate-100 dark:hover:bg-slate-800'
-            }`}
+            className={cn('flex w-full gap-2 rounded-xl px-2 py-1.5 text-left transition-colors',
+              s.i === current ? 'bg-brand-100 font-semibold dark:bg-brand-900/50' : 'hover:bg-surface-2')}
           >
             <span className="muted shrink-0 pt-0.5 text-xs tabular-nums">{fmtTime(s.start)}</span>
-            <span className={hidden ? 'blur-sm select-none' : undefined}>{s.text}</span>
+            <span>
+              {s.text.split(' ').map((tok, k) => {
+                const status = statuses?.get(cleanWord(tok).toLowerCase());
+                return (
+                  <Fragment key={k}>
+                    {k > 0 && ' '}
+                    {status ? <span className="word-token" data-status={status}>{tok}</span> : tok}
+                  </Fragment>
+                );
+              })}
+            </span>
           </button>
         </li>
       ))}

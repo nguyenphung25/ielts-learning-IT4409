@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Trash2, Volume2 } from 'lucide-react';
+import { toast } from 'sonner';
+import { Link } from 'react-router';
 import { deleteWord, updateWord } from '../../api/words.ts';
 import { speak } from '../../lib/speak.ts';
 import type { Word } from '../../types/words.ts';
@@ -15,6 +17,7 @@ export default function WordDetail({ word, onClose }: { word: Word; onClose: () 
   const save = useMutation({
     mutationFn: () => updateWord(word.id, { meaningVi, note, known }),
     onSuccess: () => {
+      toast.success('Đã lưu thay đổi.');
       qc.invalidateQueries({ queryKey: ['words'] });
       onClose();
     },
@@ -23,6 +26,7 @@ export default function WordDetail({ word, onClose }: { word: Word; onClose: () 
   const remove = useMutation({
     mutationFn: () => deleteWord(word.id),
     onSuccess: () => {
+      toast.success('Đã xoá từ khỏi sổ.');
       qc.invalidateQueries({ queryKey: ['words'] });
       onClose();
     },
@@ -38,11 +42,11 @@ export default function WordDetail({ word, onClose }: { word: Word; onClose: () 
     <Modal open onClose={onClose} title={word.word}>
       <div className="space-y-3">
         <div className="flex items-center gap-2">
-          <span className="font-mono text-sm text-slate-500">{word.ipa || 'Chưa có IPA'}</span>
-          {word.pos && <span className="rounded bg-slate-100 px-2 py-0.5 text-xs">{word.pos}</span>}
+          <span className="font-ipa text-muted">{word.ipa || 'Chưa có IPA'}</span>
+          {word.pos && <span className="rounded-full bg-surface-2 px-2 py-0.5 text-xs font-bold text-muted">{word.pos}</span>}
           <button
             type="button"
-            className="btn-ghost ml-auto p-1.5"
+            className="btn-ghost press ml-auto size-10 p-0"
             aria-label="Nghe phát âm"
             onClick={() => speak(word.word, word.audio)}
           >
@@ -50,7 +54,11 @@ export default function WordDetail({ word, onClose }: { word: Word; onClose: () 
           </button>
         </div>
 
-        {word.definition && <p className="text-sm text-slate-600">{word.definition}</p>}
+        <Link to={`/profile/${encodeURIComponent(word.word)}`} className="inline-block text-sm font-bold text-brand-600">
+          Xem hồ sơ từ →
+        </Link>
+
+        {word.definition && <p className="text-sm text-muted">{word.definition}</p>}
 
         <div>
           <label className="mb-1 block text-sm font-medium">Nghĩa tiếng Việt</label>
@@ -81,16 +89,18 @@ export default function WordDetail({ word, onClose }: { word: Word; onClose: () 
         </label>
 
         {word.sentence && (
-          <div className="rounded-lg bg-slate-50 p-2.5 text-sm">
+          <div className="rounded-xl border border-line bg-surface-2 p-3 text-sm">
             <p className="italic">“{word.sentence}”</p>
-            {word.sentenceVi && <p className="mt-1 text-slate-600">{word.sentenceVi}</p>}
+            {word.sentenceVi && <p className="mt-1 text-muted">{word.sentenceVi}</p>}
           </div>
         )}
 
-        <div className="flex items-center justify-between pt-2">
+        {(save.error || remove.error) && <p role="alert" className="error text-sm">{(save.error ?? remove.error)?.message}</p>}
+
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-2">
           <button
             type="button"
-            className="btn-ghost text-red-600"
+            className="btn-ghost text-red-600 dark:text-red-400"
             disabled={remove.isPending}
             onClick={handleDelete}
           >

@@ -10,12 +10,12 @@ export function readCookie(req: Request, name: string): string | undefined {
   }
 }
 
-export function setSessionCookie(res: Response, token: string, maxAge: number) {
+export function setSessionCookie(res: Response, token: string, maxAge?: number) {
   res.cookie('sid', token, {
     httpOnly: true,           // JavaScript trên trang không đọc được → chống đánh cắp qua XSS
     sameSite: 'lax',          // chống CSRF cơ bản
     secure: config.isProd,    // chỉ gửi qua HTTPS khi chạy thật
-    maxAge: maxAge * 1000,
+    ...(maxAge !== undefined ? { maxAge: maxAge * 1000 } : {}),
     path: '/',
   });
 }

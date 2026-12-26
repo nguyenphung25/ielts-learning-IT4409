@@ -4,6 +4,7 @@ frontend/dist/
 .env
 .env.*
 !.env.example
+!.env.docker.example
 .DS_Store
 
 # Dữ liệu cá nhân (sổ từ, tiến độ) và cache crawl — không commit

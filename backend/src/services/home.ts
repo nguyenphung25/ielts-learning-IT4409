@@ -1,6 +1,7 @@
 import { all, get } from '../db/index.ts';
 import { addDays, localDay } from '../lib/time.ts';
 import { optionalModule } from '../modules.ts';
+import { getUserSettings } from './settings.ts';
 
 const review = await optionalModule<{ countDue(userId: number): number }>('services/review');
 
@@ -24,6 +25,57 @@ export function streakOf(days: Set<string>, today = localDay()) {
   return n;
 }
 
+function todayStatsOf(userId: number, today: string) {
+  const row = get<{
+    reviews: number; newWords: number; practice: number;
+    watchSeconds: number; shadow: number; dictation: number;
+  }>(
+    `SELECT reviews, new_words AS newWords, practice, watch_seconds AS watchSeconds, shadow, dictation
+     FROM activity WHERE user_id = ? AND day = ?`,
+    userId, today,
+  );
+  return { reviews: 0, newWords: 0, practice: 0, watchSeconds: 0, shadow: 0, dictation: 0, ...row };
+}
+
+function vocabStatsOf(userId: number) {
+  const empty = { total: 0, known: 0, learning: 0, fresh: 0 };
+  // Bảng words thuộc mô-đun tuỳ chọn nên có thể chưa được tạo
+  if (!get("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'words'")) return empty;
+  const row = get<typeof empty>(
+    `SELECT COUNT(*) AS total,
+       COALESCE(SUM(known = 1), 0) AS known,
+       COALESCE(SUM(known = 0 AND state > 0), 0) AS learning,
+       COALESCE(SUM(known = 0 AND state = 0), 0) AS fresh
+     FROM words WHERE user_id = ?`,
+    userId,
+  );
+  return { ...empty, ...row };
+}
+
+function countTableToday(table: string, userId: number, today: string): number {
+  if (!get("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?", table)) return 0;
+  return get<{ n: number }>(
+    `SELECT COUNT(*) AS n FROM ${table} WHERE user_id = ? AND substr(created_at, 1, 10) = ?`,
+    userId, today,
+  )?.n ?? 0;
+}
+
+function wordOfTheDayOf(today: string) {
+  if (!get("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'topic_words'")) return null;
+  const total = get<{ n: number }>('SELECT COUNT(*) AS n FROM topic_words')?.n ?? 0;
+  if (!total) return null;
+  let hash = 0;
+  for (let i = 0; i < today.length; i++) hash = (hash * 31 + today.charCodeAt(i)) >>> 0;
+  const row = get<{
+    word: string; ipa: string; pos: string; meaningVi: string; example: string; exampleVi: string;
+  }>(
+    `SELECT word, ipa, pos, meaning_vi AS meaningVi, example, example_vi AS exampleVi
+     FROM topic_words ORDER BY id LIMIT 1 OFFSET ?`,
+    hash % total,
+  );
+  return row ?? null;
+}
+
 export function homeSummary(userId: number) {
   const today = localDay();
   const rows = all<{ day: string; xp: number }>(
@@ -32,16 +84,173 @@ export function homeSummary(userId: number) {
   );
   const total = get<{ t: number }>('SELECT COALESCE(SUM(xp), 0) AS t FROM activity WHERE user_id = ?', userId)!.t;
   const byDay = new Map(rows.map((r) => [r.day, r.xp]));
-  const last7 = Array.from({ length: 7 }, (_, i) => {
-    const day = addDays(today, i - 6);
+  const studiedDays = new Set(byDay.keys());
+  const last14 = Array.from({ length: 14 }, (_, i) => {
+    const day = addDays(today, i - 13);
     return { day, xp: byDay.get(day) ?? 0 };
   });
+  const dueCount = review?.countDue(userId) ?? 0;
+  const todayStats = todayStatsOf(userId, today);
+  const vocabStats = vocabStatsOf(userId);
+  const streak = streakOf(studiedDays, today);
+  const bestStreak = bestStreakOf(studiedDays);
+  const speakToday = countTableToday('speaking_attempts', userId, today);
+  const fluencyToday = countTableToday('fluency_sessions', userId, today);
+
+  const plan: { id: 'review' | 'video' | 'practice'; done: boolean }[] = [
+    { id: 'review', done: todayStats.reviews >= 5 || (dueCount === 0 && todayStats.reviews > 0) },
+    { id: 'video', done: todayStats.watchSeconds >= 120 || todayStats.shadow > 0 || todayStats.dictation > 0 },
+    { id: 'practice', done: todayStats.practice > 0 || todayStats.newWords >= 3 },
+  ];
+
+  const todaySteps = [
+    {
+      key: 'review' as const,
+      title: 'Ôn thẻ đến hạn',
+      desc: dueCount > 0 ? `Ôn ${dueCount} thẻ từ vựng và mẫu câu đang đến hạn (sắp quên)` : 'Ôn lại thẻ từ vựng trong sổ để ghi nhớ lâu hơn',
+      link: '/review',
+      done: todayStats.reviews >= 5 || (dueCount === 0 && todayStats.reviews > 0),
+    },
+    {
+      key: 'watch' as const,
+      title: 'Nghe & xem video',
+      desc: 'Xem ít nhất 2 phút video tiếng Anh có phụ đề',
+      link: '/explore',
+      done: todayStats.watchSeconds >= 120,
+    },
+    {
+      key: 'shadow' as const,
+      title: 'Nói đuổi (Shadowing)',
+      desc: 'Luyện nói đuổi hoặc chép chính tả ít nhất 1 câu phụ đề',
+      link: '/explore',
+      done: todayStats.shadow > 0 || todayStats.dictation > 0,
+    },
+    {
+      key: 'speak' as const,
+      title: 'Luyện nói lại',
+      desc: 'Đặt câu nói lại với các từ và mẫu câu đang học',
+      link: '/speaking',
+      done: speakToday > 0,
+    },
+    {
+      key: 'fluency' as const,
+      title: 'Nói trôi chảy 4/3/2',
+      desc: 'Hoàn thành 1 lượt nói 3 vòng theo chủ đề IELTS Part 2',
+      link: '/fluency',
+      done: fluencyToday > 0,
+    },
+  ];
+
+  const allTotals = get<{ reviews: number; shadow: number; dictation: number }>(
+    `SELECT COALESCE(SUM(reviews), 0) AS reviews, COALESCE(SUM(shadow), 0) AS shadow, COALESCE(SUM(dictation), 0) AS dictation
+     FROM activity WHERE user_id = ?`,
+    userId,
+  ) ?? { reviews: 0, shadow: 0, dictation: 0 };
+  const unlockedMilestones = [
+    vocabStats.total >= 1,
+    vocabStats.total >= 50,
+    bestStreak >= 7,
+    allTotals.reviews >= 100,
+    total >= 500,
+    allTotals.shadow + allTotals.dictation >= 10,
+  ].filter(Boolean).length;
+
   return {
     xpToday: byDay.get(today) ?? 0,
     xpTotal: total,
     ...levelOf(total),
-    streak: streakOf(new Set(byDay.keys()), today),
-    dueCount: review?.countDue(userId) ?? 0,
-    last7,
+    streak,
+    bestStreak,
+    dueCount,
+    last7: last14.slice(-7),
+    last14,
+    todayStats,
+    vocabStats,
+    dailyGoal: getUserSettings(userId).dailyGoal,
+    plan,
+    todaySteps,
+    wordOfTheDay: wordOfTheDayOf(today),
+    milestonesSummary: { unlocked: unlockedMilestones, total: 6 },
+  };
+}
+
+/** Chuỗi ngày dài nhất từng đạt */
+export function bestStreakOf(days: Set<string>) {
+  let best = 0;
+  for (const day of days) {
+    if (days.has(addDays(day, -1))) continue; // chỉ đếm từ ngày đầu mỗi chuỗi
+    let n = 1;
+    while (days.has(addDays(day, n))) n++;
+    best = Math.max(best, n);
+  }
+  return best;
+}
+
+interface DayRow {
+  day: string; xp: number; reviews: number; newWords: number; practice: number;
+  watchSeconds: number; shadow: number; dictation: number;
+}
+
+function vocabBreakdownOf(userId: number) {
+  const empty = { total: 0, fresh: 0, learning: 0, reviewing: 0, known: 0 };
+  if (!get("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'words'")) return empty;
+  // state theo FSRS: 0 mới, 1 đang học, 2 ôn tập, 3 học lại
+  const row = get<typeof empty>(
+    `SELECT COUNT(*) AS total,
+       COALESCE(SUM(known = 0 AND state = 0), 0) AS fresh,
+       COALESCE(SUM(known = 0 AND state IN (1, 3)), 0) AS learning,
+       COALESCE(SUM(known = 0 AND state = 2), 0) AS reviewing,
+       COALESCE(SUM(known = 1), 0) AS known
+     FROM words WHERE user_id = ?`,
+    userId,
+  );
+  return { ...empty, ...row };
+}
+
+export function progressSummary(userId: number) {
+  const today = localDay();
+  const rows = all<DayRow>(
+    `SELECT day, xp, reviews, new_words AS newWords, practice, watch_seconds AS watchSeconds, shadow, dictation
+     FROM activity WHERE user_id = ? AND day <= ?`,
+    userId, today,
+  );
+  const byDay = new Map(rows.map((r) => [r.day, r]));
+  const lastDays = (n: number) => Array.from({ length: n }, (_, i) => addDays(today, i - n + 1));
+  const sum = (key: Exclude<keyof DayRow, 'day'>) => rows.reduce((total, r) => total + r[key], 0);
+
+  const xpTotal = sum('xp');
+  const studied = new Set(rows.filter((r) => r.xp > 0).map((r) => r.day));
+  const bestStreak = bestStreakOf(studied);
+  const totals = {
+    reviews: sum('reviews'),
+    newWords: sum('newWords'),
+    practice: sum('practice'),
+    watchMinutes: Math.floor(sum('watchSeconds') / 60),
+    shadow: sum('shadow'),
+    dictation: sum('dictation'),
+  };
+  const vocab = vocabBreakdownOf(userId);
+  const milestone = (id: string, emoji: string, title: string, desc: string, value: number, target: number) =>
+    ({ id, emoji, title, desc, unlocked: value >= target, progress: Math.min(value, target), target });
+
+  return {
+    dailyGoal: getUserSettings(userId).dailyGoal,
+    ...levelOf(xpTotal),
+    xpTotal,
+    streak: streakOf(studied, today),
+    bestStreak,
+    last30: lastDays(30).map((day): DayRow => byDay.get(day)
+      ?? { day, xp: 0, reviews: 0, newWords: 0, practice: 0, watchSeconds: 0, shadow: 0, dictation: 0 }),
+    heatmap: lastDays(84).map((day) => ({ day, xp: byDay.get(day)?.xp ?? 0 })),
+    totals,
+    vocab,
+    milestones: [
+      milestone('first-word', '🌱', 'Từ đầu tiên', 'Lưu từ vựng đầu tiên', vocab.total, 1),
+      milestone('words-50', '📚', 'Kho 50 từ', 'Lưu 50 từ vào sổ', vocab.total, 50),
+      milestone('streak-7', '🔥', 'Một tuần bền bỉ', 'Học 7 ngày liên tiếp', bestStreak, 7),
+      milestone('reviews-100', '🧠', '100 lượt ôn', 'Ôn thẻ 100 lần', totals.reviews, 100),
+      milestone('xp-500', '🏆', '500 XP', 'Tích luỹ 500 XP', xpTotal, 500),
+      milestone('speak-10', '🎙️', 'Luyện tai, luyện miệng', 'Làm 10 câu shadowing hoặc chính tả', totals.shadow + totals.dictation, 10),
+    ],
   };
 }

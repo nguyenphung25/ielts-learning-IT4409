@@ -42,3 +42,23 @@ export interface SaveWordInput {
   videoTime?: number;
   source?: 'video' | 'manual' | 'topic';
 }
+
+export interface Phrase {
+  id: number;
+  phrase: string;
+  meaningVi: string;
+  note: string;
+  sentence: string;
+  videoId: string | null;
+  videoTime: number | null;
+  createdAt: string;
+}
+
+export interface SavePhraseInput {
+  phrase: string;
+  meaningVi?: string;
+  note?: string;
+  sentence?: string;
+  videoId?: string;
+  videoTime?: number;
+}

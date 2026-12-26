@@ -18,9 +18,11 @@ api.use(homeRouter);
 api.use('/admin', adminRouter);
 
 // Gắn các tuyến đã được ghép vào nhánh hiện tại, luôn sau bước xác thực.
-for (const name of ['videos', 'words', 'review', 'practice']) {
+for (const name of ['settings', 'videos', 'words', 'review', 'practice', 'fluency', 'placement', 'difficulty', 'profile', 'tenses', 'speaking-practice', 'translate', 'push']) {
   const routes = await optionalModule<Record<string, Router>>(`routes/${name}`);
-  if (routes) api.use(routes[`${name}Router`]);
+  // 'speaking-practice' → speakingPracticeRouter
+  const exported = `${name.replace(/-(\w)/g, (_, c: string) => c.toUpperCase())}Router`;
+  if (routes) api.use(routes[exported]);
 }
 
 const topics = await optionalModule<{ createTopicsRouter(getId: typeof uid): Router }>('routes/topics');

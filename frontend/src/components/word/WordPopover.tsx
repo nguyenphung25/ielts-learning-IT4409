@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Check, Plus, Volume2, X } from 'lucide-react';
+import { toast } from 'sonner';
 import { lookup, saveWord } from '../../api/words.ts';
 import { speak } from '../../lib/speak.ts';
 import type { Sentence } from '../../types/videos.ts';
@@ -48,6 +49,7 @@ export default function WordPopover({
       });
     },
     onSuccess: () => {
+      toast.success('Đã lưu từ vào sổ!');
       qc.invalidateQueries({ queryKey: ['lookup', word.toLowerCase()] });
       qc.invalidateQueries({ queryKey: ['words'] });
       qc.invalidateQueries({ queryKey: ['home'] });
@@ -88,19 +90,19 @@ export default function WordPopover({
       role="dialog"
       aria-label={`Tra từ ${word}`}
       style={style}
-      className={`card z-50 max-h-[60vh] overflow-y-auto shadow-xl ${
+      className={`z-50 max-h-[60vh] overflow-y-auto rounded-2xl border border-line bg-surface p-4 text-ink shadow-lift ${
         mobile ? 'fixed inset-x-0 bottom-0 rounded-b-none' : 'fixed'
       }`}
     >
       <div className="mb-2 flex items-start gap-2">
         <div className="flex-1">
-          <p className="text-xl font-bold">{d?.word ?? word}</p>
-          {d?.ipa && <p className="font-mono text-slate-500">{d.ipa}</p>}
+          <p className="font-display text-2xl font-black">{d?.word ?? word}</p>
+          {d?.ipa && <p className="font-ipa text-muted">{d.ipa}</p>}
         </div>
         {d && (
           <button
             type="button"
-            className="btn-ghost p-2"
+            className="btn-ghost press size-10 shrink-0 p-0"
             aria-label="Nghe phát âm"
             onClick={() => speak(d.word, d.audio)}
           >
@@ -113,21 +115,21 @@ export default function WordPopover({
       </div>
 
       {q.isLoading && <Spinner />}
-      {q.error && <p className="text-red-600">Không tra được từ này. Thử lại sau.</p>}
+      {q.error && <p role="alert" className="error">Không tra được từ này. Thử lại sau.</p>}
       {d && (
         <>
-          <p className="text-lg text-indigo-700 dark:text-indigo-300">
+          <p className="text-lg font-bold text-brand-700 dark:text-brand-300">
             {d.meaningVi || 'Chưa có nghĩa tiếng Việt'}
           </p>
           <ul className="mt-2 space-y-1 text-sm">
             {d.definitions.slice(0, 3).map((x, k) => (
               <li key={k}>
-                <i className="text-slate-500">{x.pos}</i> {x.definition}
+                <i className="text-muted">{x.pos}</i> {x.definition}
               </li>
             ))}
           </ul>
           {d.sentenceVi && (
-            <p className="mt-2 border-l-4 border-slate-300 pl-2 text-sm text-slate-600 dark:text-slate-300">
+            <p className="mt-2 rounded-xl bg-surface-2 px-3 py-2 text-sm text-muted">
               {d.sentenceVi}
             </p>
           )}
@@ -147,7 +149,7 @@ export default function WordPopover({
               </>
             )}
           </button>
-          {save.error && <p className="mt-1 text-sm text-red-600">{save.error.message}</p>}
+          {save.error && <p role="alert" className="error mt-1 text-sm">{save.error.message}</p>}
         </>
       )}
     </div>

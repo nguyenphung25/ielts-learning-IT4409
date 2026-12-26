@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { cleanText, parseSrtOrVtt, segmentSentences, wordsFromJson3 } from './transcript-parse.ts';
+import { cleanText, parseSrtOrVtt, segmentSentences, sentencesFromTimedChunks, wordsFromJson3 } from './transcript-parse.ts';
 
 const w = (text: string, start: number, step = 0.3) =>
   text.split(' ').map((x, k) => ({ w: x, s: start + k * step, e: start + (k + 1) * step }));
@@ -72,4 +72,14 @@ test('srt thiếu dòng trống giữa các cue; nội dung rác trả mảng r�
   const s = parseSrtOrVtt('1\n00:00:01,000 --> 00:00:02,000\nOne.\n2\n00:00:02,000 --> 00:00:03,000\nTwo.');
   assert.deepEqual(s.map((x) => x.text), ['One.', 'Two.']);
   assert.deepEqual(parseSrtOrVtt('không phải phụ đề'), []);
+});
+
+test('sentencesFromTimedChunks: chuyển đoạn ms từ Supadata, giải mã thực thể HTML và tách câu', () => {
+  const s = sentencesFromTimedChunks([
+    { text: 'It&#39;s hard\nto wake up.', offset: 1500, duration: 2500 },
+    { text: 'Tom &amp; Jerry.', offset: 4200, duration: 1800 },
+  ]);
+  assert.deepEqual(s.map((x) => x.text), ["It's hard to wake up.", 'Tom & Jerry.']);
+  assert.equal(s[0].start, 1.5);
+  assert.equal(s[1].end, 6);
 });

@@ -74,8 +74,8 @@ function Setup({ topics, onStart }: { topics: FluencyTopic[]; onStart: (session:
                 type="button"
                 aria-pressed={topicId === topic.id}
                 className={`rounded-xl border p-3 text-left ${topicId === topic.id
-                  ? 'border-indigo-600 bg-indigo-50 dark:bg-indigo-950'
-                  : 'border-slate-200 hover:border-indigo-300 dark:border-slate-700'}`}
+                  ? 'border-brand-600 bg-brand-50 dark:bg-brand-950'
+                  : 'border-line bg-surface-2/60 hover:border-brand-300'}`}
                 onClick={() => { setTopicId(topic.id); setCustomTitle(''); }}
               >
                 <span className="block font-bold">{topic.title}</span>
@@ -376,7 +376,7 @@ function RoundPanel({ sessionId, roundNo, targetSec, onSaved, onNext }: RoundPan
               ['Số từ', result.analysis.wordCount],
               ['Từ đệm', result.analysis.fillerCount],
             ].map(([label, value]) => (
-              <div key={label} className="rounded-xl bg-slate-100 p-3 dark:bg-slate-800">
+              <div key={label} className="rounded-xl bg-surface-2 p-3">
                 <dt className="muted text-sm">{label}</dt>
                 <dd className="text-2xl font-black">{value}</dd>
               </div>
@@ -420,7 +420,7 @@ function Comparison({ rounds }: { rounds: FluencyRound[] }) {
           </thead>
           <tbody>
             {rows.map(([label, value]) => (
-              <tr key={label} className="border-t border-slate-200 dark:border-slate-700">
+              <tr key={label} className="border-t border-line">
                 <th scope="row" className="py-2 text-left font-semibold">{label}</th>
                 {byNo.map((round, i) => <td key={i} className="p-2">{round ? value(round) : '–'}</td>)}
               </tr>

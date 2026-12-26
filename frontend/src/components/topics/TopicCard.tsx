@@ -8,15 +8,15 @@ export default function TopicCard({ topic }: { topic: Topic }) {
   const subtitle = topic.isCustom ? topic.description || 'Bộ của tôi' : topic.name;
 
   return (
-    <Link className="card block space-y-3 p-4 hover:border-blue-500" to={`/topics/${topic.slug}`}>
+    <Link className="card card-hover block space-y-3 p-4 hover:border-brand-400" to={`/topics/${topic.slug}`}>
       <span className="block text-3xl" aria-hidden="true">{topic.icon}</span>
       <div>
         <h2 className="text-lg font-semibold">{title}</h2>
-        <p className="text-sm text-slate-600">{subtitle}</p>
+        <p className="text-sm text-muted">{subtitle}</p>
       </div>
       <div>
-        <progress className="block w-full" value={percent} max={100} aria-label={`Tiến độ ${title}`} />
-        <p className="mt-1 text-sm text-slate-600">{topic.inNotebook}/{topic.wordCount} từ trong sổ</p>
+        <progress className="block w-full accent-brand-600" value={percent} max={100} aria-label={`Tiến độ ${title}`} />
+        <p className="mt-1 text-sm text-muted">{topic.inNotebook}/{topic.wordCount} từ trong sổ</p>
       </div>
     </Link>
   );

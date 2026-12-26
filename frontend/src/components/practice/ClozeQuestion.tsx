@@ -25,7 +25,7 @@ export default function ClozeQuestion({ question, onAnswered }: Props) {
               className={`min-h-12 rounded-xl border px-3 text-left ${
                 answered && correct ? 'border-green-400 bg-green-50 dark:bg-green-950'
                   : wrong ? 'border-red-400 bg-red-50 dark:bg-red-950'
-                    : 'border-slate-200 hover:border-indigo-400 dark:border-slate-700'
+                    : 'border-slate-200 hover:border-brand-400 dark:border-slate-700'
               }`}
               disabled={answered}
               onClick={() => setSelected(option)}

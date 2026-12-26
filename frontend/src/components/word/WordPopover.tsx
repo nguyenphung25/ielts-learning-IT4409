@@ -116,7 +116,7 @@ export default function WordPopover({
       {q.error && <p className="text-red-600">Không tra được từ này. Thử lại sau.</p>}
       {d && (
         <>
-          <p className="text-lg text-indigo-700 dark:text-indigo-300">
+          <p className="text-lg text-brand-700 dark:text-brand-300">
             {d.meaningVi || 'Chưa có nghĩa tiếng Việt'}
           </p>
           <ul className="mt-2 space-y-1 text-sm">

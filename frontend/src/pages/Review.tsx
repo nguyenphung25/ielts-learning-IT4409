@@ -24,7 +24,7 @@ export default function Review() {
 
   return (
     <div className="mx-auto max-w-3xl space-y-4">
-      <div className="grid grid-cols-2 gap-1 rounded-xl bg-slate-100 p-1 dark:bg-slate-800" role="group" aria-label="Chế độ ôn tập">
+      <div className="grid grid-cols-2 gap-1 rounded-xl bg-surface-2 p-1" role="group" aria-label="Chế độ ôn tập">
         {tabs.map((tab) => (
           <button
             key={tab.value}
@@ -32,7 +32,7 @@ export default function Review() {
             aria-pressed={mode === tab.value}
             onClick={() => setMode(tab.value)}
             className={`rounded-lg px-3 py-2 text-sm font-bold ${
-              mode === tab.value ? 'bg-white text-indigo-700 shadow-sm dark:bg-slate-950 dark:text-indigo-300' : 'muted'
+              mode === tab.value ? 'bg-surface text-brand-700 shadow-soft dark:text-brand-300' : 'muted'
             }`}
           >
             {tab.title}
@@ -172,14 +172,14 @@ function ReviewSession({ mode }: { mode: ReviewMode }) {
           <p className="muted text-xs font-extrabold tracking-widest">GHI NHỚ LÂU HƠN</p>
           <h1 className="mt-1 text-2xl font-black sm:text-3xl">Ôn tập từ vựng</h1>
         </div>
-        <span className="rounded-full bg-indigo-100 px-3 py-2 text-sm font-bold text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300">
+        <span className="rounded-full bg-brand-100 px-3 py-2 text-sm font-bold text-brand-700 dark:bg-brand-950 dark:text-brand-300">
           Còn {queue.length} lượt
         </span>
       </header>
 
-      <div className="h-1.5 overflow-hidden rounded-full bg-slate-200 dark:bg-slate-800">
+      <div className="h-1.5 overflow-hidden rounded-full bg-surface-2">
         <div
-          className="h-full rounded-full bg-indigo-600 transition-all"
+          className="h-full rounded-full bg-brand transition-all"
           style={{ width: `${Math.min(100, (completed.attempts / (completed.attempts + queue.length)) * 100)}%` }}
         />
       </div>

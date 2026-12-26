@@ -57,7 +57,7 @@ export default function SetupForm({ onStart, pending, error }: SetupFormProps) {
       <fieldset className="space-y-3">
         <legend className="text-sm font-extrabold">1. Chọn nguồn từ vựng</legend>
         <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-          <label className="flex cursor-pointer items-center gap-3 rounded-xl border border-slate-200 p-4 has-checked:border-indigo-400 has-checked:bg-indigo-50 dark:border-slate-700 dark:has-checked:bg-indigo-950">
+          <label className="flex cursor-pointer items-center gap-3 rounded-xl border border-slate-200 p-4 has-checked:border-brand-400 has-checked:bg-brand-50 dark:border-slate-700 dark:has-checked:bg-brand-950">
             <input
               type="radio"
               name="source"
@@ -67,7 +67,7 @@ export default function SetupForm({ onStart, pending, error }: SetupFormProps) {
             />
             <span><b className="block text-sm">Sổ từ của tôi</b><small className="muted">Từ vựng bạn đã lưu</small></span>
           </label>
-          <label className="flex cursor-pointer items-center gap-3 rounded-xl border border-slate-200 p-4 has-checked:border-indigo-400 has-checked:bg-indigo-50 dark:border-slate-700 dark:has-checked:bg-indigo-950">
+          <label className="flex cursor-pointer items-center gap-3 rounded-xl border border-slate-200 p-4 has-checked:border-brand-400 has-checked:bg-brand-50 dark:border-slate-700 dark:has-checked:bg-brand-950">
             <input
               type="radio"
               name="source"
@@ -88,8 +88,8 @@ export default function SetupForm({ onStart, pending, error }: SetupFormProps) {
                 onClick={() => setFilter(item.value)}
                 className={`rounded-full border px-4 py-1.5 text-sm font-bold ${
                   filter === item.value
-                    ? 'border-indigo-400 bg-indigo-50 text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300'
-                    : 'border-slate-200 hover:border-indigo-300 dark:border-slate-700'
+                    ? 'border-brand-400 bg-brand-50 text-brand-700 dark:bg-brand-950 dark:text-brand-300'
+                    : 'border-slate-200 hover:border-brand-300 dark:border-slate-700'
                 }`}
               >
                 {item.title}
@@ -133,8 +133,8 @@ export default function SetupForm({ onStart, pending, error }: SetupFormProps) {
               onClick={() => setMode(item.value)}
               className={`min-h-24 rounded-xl border p-3 text-left transition-colors ${
                 mode === item.value
-                  ? 'border-indigo-400 bg-indigo-50 dark:bg-indigo-950'
-                  : 'border-slate-200 hover:border-indigo-300 dark:border-slate-700'
+                  ? 'border-brand-400 bg-brand-50 dark:bg-brand-950'
+                  : 'border-slate-200 hover:border-brand-300 dark:border-slate-700'
               }`}
             >
               <b className="block text-sm">{item.title}</b>

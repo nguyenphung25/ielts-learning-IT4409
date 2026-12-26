@@ -40,7 +40,7 @@ export default function PlayerControlsBar({
       </div>
 
       <label className="flex items-center gap-2 text-sm font-semibold">
-        <input type="checkbox" className="size-4 accent-indigo-600" checked={autoPause}
+        <input type="checkbox" className="size-4 accent-brand-600" checked={autoPause}
           onChange={(e) => onAutoPause(e.target.checked)} />
         Tự dừng sau mỗi câu
       </label>
@@ -49,7 +49,7 @@ export default function PlayerControlsBar({
         {RATES.map((r) => (
           <button key={r} type="button" onClick={() => controls.setRate(r)} aria-pressed={rate === r}
             className={`rounded-lg px-2 py-1 text-sm font-bold ${
-              rate === r ? 'bg-indigo-600 text-white' : 'hover:bg-slate-100 dark:hover:bg-slate-800'
+              rate === r ? 'bg-brand-600 text-white' : 'hover:bg-slate-100 dark:hover:bg-slate-800'
             }`}>
             {r}×
           </button>

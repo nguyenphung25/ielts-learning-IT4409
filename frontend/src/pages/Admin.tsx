@@ -33,7 +33,7 @@ export default function Admin() {
       <label className="card flex items-center justify-between gap-4 font-bold">
         Cho phép đăng ký
         <input type="checkbox" role="switch" checked={settings.data.allowRegistration}
-          className="size-6 accent-indigo-600" disabled={registration.isPending}
+          className="size-6 accent-brand-600" disabled={registration.isPending}
           onChange={(event) => registration.mutate(event.target.checked)} />
       </label>
       {registration.error && <ErrorBox error={registration.error} />}
@@ -41,7 +41,7 @@ export default function Admin() {
       {changeRole.error && <ErrorBox error={changeRole.error} />}
       <ul className="space-y-3">
         {users.data.map((account) => (
-          <li key={account.id} className="card grid items-center gap-3 lg:grid-cols-[1fr_auto_auto]">
+          <li key={account.id} className="card border-line grid items-center gap-3 lg:grid-cols-[1fr_auto_auto]">
             <div className="min-w-0 wrap-anywhere">
               <p className="font-extrabold">{account.name}{user?.id === account.id && ' (bạn)'}</p>
               <p className="muted text-sm">{account.email}</p>

@@ -183,13 +183,13 @@ function WordsTab() {
         {list.data?.items.map((w) => (
           <li
             key={w.id}
-            className="card cursor-pointer hover:border-indigo-400"
+            className="card card-hover cursor-pointer hover:border-brand-400"
             onClick={() => setOpen(w)}
           >
             <div className="flex items-center gap-2">
               <b className="text-lg">{w.word}</b>
-              <span className="font-mono text-sm text-slate-500">{w.ipa}</span>
-              <span className="rounded bg-slate-100 px-1.5 py-0.5 text-xs text-slate-600">
+              <span className="font-mono text-sm text-muted">{w.ipa}</span>
+              <span className="rounded bg-surface-2 px-1.5 py-0.5 text-xs text-muted">
                 {SOURCE_LABELS[w.source]}
               </span>
               <button
@@ -206,11 +206,11 @@ function WordsTab() {
             </div>
             <p>{w.meaningVi}</p>
             {w.sentence && (
-              <p className="mt-1 line-clamp-2 text-sm italic text-slate-500">
+              <p className="mt-1 line-clamp-2 text-sm italic text-muted">
                 “{w.sentence}”
                 {w.videoId && (
                   <Link
-                    className="ml-1.5 inline-flex items-center gap-0.5 text-indigo-600 not-italic hover:underline"
+                    className="ml-1.5 inline-flex items-center gap-0.5 text-brand-600 not-italic hover:underline dark:text-brand-300"
                     onClick={(e) => e.stopPropagation()}
                     to={`/watch/${w.videoId}?t=${Math.floor(w.videoTime ?? 0)}`}
                   >

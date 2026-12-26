@@ -36,7 +36,7 @@ export default function Flashcard({ card, flipped, onFlip, onSpeak }: FlashcardP
 
         {flipped ? (
           <div className="mt-6 border-t border-slate-200 pt-5 dark:border-slate-700">
-            <p className="text-xl font-extrabold text-indigo-700 dark:text-indigo-300">
+            <p className="text-xl font-extrabold text-brand-700 dark:text-brand-300">
               {card.meaningVi || 'Chưa có nghĩa tiếng Việt'}
             </p>
             {card.definition && <p className="muted mt-2">{card.definition}</p>}

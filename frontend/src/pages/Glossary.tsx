@@ -120,8 +120,8 @@ export default function Glossary() {
           <h2 className="text-lg font-extrabold">{group.title}</h2>
           <dl className="grid gap-3 md:grid-cols-2">
             {group.entries.map((e) => (
-              <div key={e.term} className="card">
-                <dt className="font-extrabold text-indigo-700 dark:text-indigo-300">{e.term}</dt>
+              <div key={e.term} className="card border-line">
+                <dt className="font-extrabold text-brand-700 dark:text-brand-300">{e.term}</dt>
                 <dd className="mt-1 font-bold">{e.short}</dd>
                 {e.long && <dd className="muted mt-2 text-sm">{e.long}</dd>}
                 {e.example && <dd className="muted mt-2 text-sm italic">Ví dụ: {e.example}</dd>}

@@ -2,8 +2,7 @@ import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router';
 import {
-  ArrowUpRight, BookMarked, BookOpenText, CheckCircle2, Circle, Compass, Dumbbell, Flame, Layers, Mic, RotateCcw,
-  Trophy, Zap,
+  ArrowRight, BookOpenText, CheckCircle2, Circle, Dumbbell, Layers, Mic, RotateCcw, Shapes, Target, Video,
 } from 'lucide-react';
 import { api } from '../lib/api.ts';
 import type { HomeSummary } from '../types/home.ts';
@@ -11,62 +10,137 @@ import { useAuth } from '../hooks/useAuth.ts';
 import Spinner from '../components/ui/Spinner.tsx';
 import ErrorBox from '../components/ui/ErrorBox.tsx';
 
-function XpChart({ data }: { data: HomeSummary }) {
-  const [range, setRange] = useState<7 | 14>(7);
-  const days = range === 7 ? data.last7 : data.last14;
-  const max = Math.max(1, ...days.map((d) => d.xp));
-  const sum = days.reduce((total, day) => total + day.xp, 0);
-  const stats = data.todayStats;
-  const chips = [
-    { label: 'Lượt ôn', value: stats.reviews },
-    { label: 'Từ mới', value: stats.newWords },
-    { label: 'Phút xem', value: Math.floor(stats.watchSeconds / 60) },
-    { label: 'Shadowing', value: stats.shadow },
-    { label: 'Chính tả', value: stats.dictation },
-  ];
-  // Chế độ 14 ngày trên màn hình hẹp: ẩn bớt nhãn để không chồng chữ
-  const crowded = range === 14;
+function Emoji({ code, className }: { code: string; className: string }) {
+  return <img src={`/emoji3d/${code}.webp`} alt="" aria-hidden="true" draggable={false} className={`select-none object-contain ${className}`} />;
+}
+
+function greeting() {
+  const hour = new Date().getHours();
+  return hour < 12 ? 'Chào buổi sáng' : hour < 18 ? 'Chào buổi chiều' : 'Chào buổi tối';
+}
+
+function GoalRing({ xp, goal }: { xp: number; goal: number }) {
+  const radius = 49;
+  const length = 2 * Math.PI * radius;
+  const pct = goal ? Math.min(1, xp / goal) : 0;
   return (
-    <section className="card sm:p-6">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-lg font-extrabold">{range} ngày qua</h2>
+    <div role="progressbar" aria-label="Mục tiêu XP hôm nay" aria-valuemin={0} aria-valuemax={goal}
+      aria-valuenow={Math.min(xp, goal)} aria-valuetext={`${xp} trên ${goal} XP`}
+      className="relative grid size-27 shrink-0 place-items-center">
+      <svg viewBox="0 0 108 108" className="absolute inset-0 -rotate-90" aria-hidden="true">
+        <circle cx="54" cy="54" r={radius} fill="none" strokeWidth="10" className="stroke-white/20" />
+        {pct > 0 && (
+          <circle cx="54" cy="54" r={radius} fill="none" strokeWidth="10" strokeLinecap="round" stroke="#ffffff"
+            strokeDasharray={length} strokeDashoffset={length * (1 - pct)} className="transition-[stroke-dashoffset] duration-700" />
+        )}
+      </svg>
+      <div className="text-center">
+        <p className="font-display text-3xl font-black leading-none tabular-nums">{xp}</p>
+        <p className="mt-1 text-xs font-semibold text-white/80">/ {goal} XP</p>
+      </div>
+    </div>
+  );
+}
+
+const PILL = 'inline-flex items-center gap-1.5 rounded-full bg-white/15 py-1 pr-3 pl-1.5 text-sm font-bold';
+
+function Hero({ data, name }: { data: HomeSummary; name?: string }) {
+  const studied = data.xpToday > 0;
+  return (
+    <header className="relative overflow-hidden rounded-3xl bg-hero p-6 text-white shadow-glow sm:p-8">
+      <div className="relative flex flex-wrap items-center justify-between gap-6">
+        <div className="min-w-0 max-w-xl flex-1 basis-72">
+          <p className="text-sm font-semibold wrap-anywhere text-white/80">{greeting()}{name ? `, ${name}` : ''} 👋</p>
+          <h1 className="mt-1 text-2xl font-extrabold leading-tight text-balance sm:text-3xl">
+            {studied ? 'Tuyệt vời! Hôm nay bạn đã học rồi' : data.streak > 0 ? `Giữ chuỗi ${data.streak} ngày nhé!` : 'Bắt đầu chuỗi học đầu tiên nào!'}
+            {studied && <Emoji code="1f389" className="ml-2 inline size-7 align-[-0.2em]" />}
+          </h1>
+          <p className="mt-1.5 text-sm text-white/85">
+            {data.dueCount ? `Bạn có ${data.dueCount} thẻ đến hạn ôn tập.` : 'Bạn chưa có thẻ nào đến hạn ôn tập.'}
+          </p>
+          <ul className="mt-4 flex flex-wrap gap-2.5">
+            <li className={PILL}>
+              <Emoji code="1f525" className={`size-6 origin-bottom ${studied ? 'animate-flicker' : 'opacity-70 grayscale'}`} />
+              {data.streak} ngày liên tiếp
+            </li>
+            <li className={PILL}><Emoji code="1f3c6" className="size-6" />Cấp {data.level} · {data.xpTotal} XP</li>
+            <li className={PILL}><Emoji code="1f4da" className="size-6" />{data.vocabStats.total} từ đã lưu ({data.vocabStats.known} đã thuộc)</li>
+          </ul>
+          <p className="mt-3 text-xs font-semibold text-white/75">Còn {data.needed - data.current} XP để lên cấp {data.level + 1}</p>
+        </div>
         <div className="flex items-center gap-3">
-          <span className="font-bold text-indigo-700 dark:text-indigo-300">{sum} XP</span>
-          <div role="group" aria-label="Khoảng thời gian" className="flex gap-1">
-            {([7, 14] as const).map((n) => (
-              <button key={n} type="button" aria-pressed={range === n} onClick={() => setRange(n)}
-                className={`${range === n ? 'btn-primary' : 'btn-ghost'} px-3 text-sm`}>{n} ngày</button>
-            ))}
-          </div>
+          <GoalRing xp={data.xpToday} goal={data.dailyGoal} />
+          <p className="max-w-24 text-sm font-semibold leading-snug text-white/85">Mục tiêu hôm nay</p>
         </div>
       </div>
-      <ol className={`mt-6 grid ${crowded ? 'grid-cols-14 gap-1 sm:gap-2' : 'grid-cols-7 gap-2 sm:gap-4'}`}>
-        {days.map(({ day, xp }, i) => {
-          const isToday = i === days.length - 1;
-          const hideDate = crowded && (days.length - 1 - i) % 3 !== 0;
-          return (
-            <li key={day} className="flex min-w-0 flex-col items-center gap-2 text-xs font-bold sm:text-sm">
-              <span className={`tabular-nums ${crowded ? 'max-sm:sr-only' : ''}`}>{xp}<span className="sr-only"> XP</span></span>
-              <div title={`${xp} XP`} className="flex h-28 w-full max-w-12 items-end overflow-hidden rounded-lg bg-slate-100 dark:bg-slate-800">
-                <div className="w-full rounded-lg bg-indigo-500" style={{ height: `${100 * xp / max}%` }} />
-              </div>
-              <time dateTime={day}
-                className={`whitespace-nowrap ${isToday ? 'text-indigo-700 dark:text-indigo-300' : 'muted'} ${hideDate ? 'max-lg:invisible' : ''}`}>
-                {isToday ? 'Nay' : day.slice(5).split('-').reverse().join('/')}
-              </time>
-            </li>
-          );
-        })}
-      </ol>
-      <h3 className="mt-5 text-sm font-extrabold">Hôm nay bạn đã luyện</h3>
-      <ul className="mt-2 flex flex-wrap gap-2">
-        {chips.map(({ label, value }) => (
-          <li key={label} className="rounded-full bg-slate-100 px-3 py-1.5 text-sm font-bold dark:bg-slate-800">
-            <span className="muted">{label}</span> <span className="tabular-nums">{value}</span>
-          </li>
+    </header>
+  );
+}
+
+const ACTIONS = [
+  {
+    to: '/review', title: 'Ôn tập thẻ', desc: 'Ôn lại đúng lúc sắp quên', icon: Layers, emoji: '1f5c2',
+    tint: 'from-brand-100 dark:from-brand-500/20', chip: 'bg-brand-500/12 text-brand-700 dark:text-brand-300',
+  },
+  {
+    to: '/explore', title: 'Xem & shadowing', desc: 'Học qua video YouTube', icon: Video, emoji: '1f3ac',
+    tint: 'from-rose-100 dark:from-rose-500/20', chip: 'bg-rose-500/12 text-rose-700 dark:text-rose-300',
+  },
+  {
+    to: '/practice', title: 'Luyện tập 5 chế độ', desc: 'Trắc nghiệm, chính tả, ghép cặp…', icon: Target, emoji: '1f3af',
+    tint: 'from-amber-100 dark:from-amber-500/20', chip: 'bg-amber-500/15 text-amber-800 dark:text-amber-300',
+  },
+  {
+    to: '/topics', title: '26 bộ từ IELTS', desc: 'Từ vựng theo chủ đề', icon: Shapes, emoji: '1f4da',
+    tint: 'from-emerald-100 dark:from-emerald-500/20', chip: 'bg-emerald-500/12 text-emerald-700 dark:text-emerald-300',
+  },
+];
+
+const MORE_ACTIONS = [
+  { to: '/fluency', title: 'Nói trôi chảy 4/3/2', desc: 'Một đề, ba vòng nói nhanh dần', icon: Mic, emoji: '1f399' },
+  { to: '/glossary', title: 'Giải thích thuật ngữ', desc: 'FSRS, shadowing, CEFR…', icon: BookOpenText, emoji: '1f4d6' },
+];
+
+function Shortcuts({ dueCount }: { dueCount: number }) {
+  return (
+    <nav aria-label="Học nhanh" className="space-y-3">
+      <div className="stagger grid grid-cols-2 gap-3 lg:grid-cols-4">
+        {ACTIONS.map(({ to, title, desc, icon: Icon, emoji, tint, chip }) => (
+          <Link key={to} to={to} className="card card-hover group relative min-h-36 overflow-hidden p-4 sm:min-h-40">
+            <div aria-hidden="true" className={`absolute inset-0 bg-linear-to-br via-transparent to-transparent ${tint}`} />
+            <Emoji code={emoji}
+              className="absolute -right-2 -bottom-3 size-16 rotate-[-10deg] drop-shadow-[0_10px_12px_rgb(28_27_26/0.2)] transition-transform duration-300 group-hover:-rotate-2 group-hover:scale-110 sm:size-20" />
+            <div className="relative">
+              <p className="mb-2 flex items-center gap-2">
+                <span className={`flex size-8 items-center justify-center rounded-xl ${chip}`}><Icon size={18} aria-hidden="true" /></span>
+                {to === '/review' && dueCount > 0 && (
+                  <span className="rounded-full bg-orange-600 px-2 py-0.5 text-xs font-bold text-white tabular-nums">
+                    {dueCount}<span className="sr-only"> thẻ đến hạn</span>
+                  </span>
+                )}
+              </p>
+              <p className="pr-4 font-display text-[17px] font-extrabold leading-snug text-ink">{title}</p>
+              <p className="mt-0.5 max-w-[70%] text-xs text-muted sm:max-w-40">{desc}</p>
+            </div>
+            <ArrowRight aria-hidden="true" className="absolute top-4 right-4 size-4 text-muted transition group-hover:translate-x-1 group-hover:text-ink" />
+          </Link>
         ))}
-      </ul>
-    </section>
+      </div>
+      <div className="grid gap-3 sm:grid-cols-2">
+        {MORE_ACTIONS.map(({ to, title, desc, icon: Icon, emoji }) => (
+          <Link key={to} to={to} className="card card-hover group flex items-center gap-3 p-4">
+            <Emoji code={emoji} className="size-11 shrink-0 transition-transform duration-300 group-hover:scale-110" />
+            <span className="min-w-0 flex-1">
+              <span className="flex items-center gap-1.5 font-display font-extrabold text-ink">
+                <Icon size={16} aria-hidden="true" className="shrink-0 text-brand-600 dark:text-brand-300" />{title}
+              </span>
+              <span className="block text-xs text-muted">{desc}</span>
+            </span>
+            <ArrowRight aria-hidden="true" className="size-4 shrink-0 text-muted transition group-hover:translate-x-1" />
+          </Link>
+        ))}
+      </div>
+    </nav>
   );
 }
 
@@ -78,21 +152,27 @@ const STEPS = {
 
 function TodayPlan({ plan }: { plan: HomeSummary['plan'] }) {
   const completed = plan.filter((step) => step.done).length;
+  const allDone = completed === plan.length;
   return (
-    <section className="card sm:p-6">
+    <section className="card p-5 sm:p-6">
       <div className="flex items-center justify-between gap-2">
-        <h2 className="text-lg font-extrabold">Lộ trình học hôm nay</h2>
-        <span className="font-bold text-indigo-700 dark:text-indigo-300">{completed}/{plan.length} bước</span>
+        <h2 className="flex items-center gap-2 text-lg font-extrabold">
+          <Emoji code="2728" className="size-6" />Lộ trình học hôm nay
+        </h2>
+        <span className="font-bold text-brand-600 dark:text-brand-300">{completed}/{plan.length} bước</span>
       </div>
-      {completed === plan.length && <p className="muted mt-1 text-sm">Bạn đã hoàn thành lộ trình hôm nay. Tuyệt vời!</p>}
+      <div aria-hidden="true" className="mt-3 h-2.5 overflow-hidden rounded-full bg-surface-2">
+        <div className="h-full rounded-full bg-brand shine transition-[width]" style={{ width: `${plan.length ? 100 * completed / plan.length : 0}%` }} />
+      </div>
+      {allDone && <p className="muted mt-2 text-sm">Bạn đã hoàn thành lộ trình hôm nay. Tuyệt vời!</p>}
       <ol className="mt-4 space-y-3">
         {plan.map(({ id, done }) => {
           const { title, hint, to, action, icon: Icon } = STEPS[id];
           return (
-            <li key={id} className="flex flex-wrap items-center gap-3 rounded-xl border border-slate-200 p-3 dark:border-slate-700">
+            <li key={id} className="flex flex-wrap items-center gap-3 rounded-2xl border border-line bg-surface-2/60 p-3">
               {done
                 ? <CheckCircle2 className="shrink-0 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
-                : <Circle className="shrink-0 text-slate-400" aria-hidden="true" />}
+                : <Circle className="shrink-0 text-muted" aria-hidden="true" />}
               <div className="min-w-0 flex-1 basis-48">
                 <p className="font-extrabold">{title}</p>
                 <p className="muted text-sm">{hint}</p>
@@ -111,6 +191,65 @@ function TodayPlan({ plan }: { plan: HomeSummary['plan'] }) {
   );
 }
 
+function XpChart({ data }: { data: HomeSummary }) {
+  const [range, setRange] = useState<7 | 14>(7);
+  const days = range === 7 ? data.last7 : data.last14;
+  const max = Math.max(1, ...days.map((d) => d.xp));
+  const sum = days.reduce((total, day) => total + day.xp, 0);
+  const stats = data.todayStats;
+  const chips = [
+    { label: 'Lượt ôn', value: stats.reviews },
+    { label: 'Từ mới', value: stats.newWords },
+    { label: 'Phút xem', value: Math.floor(stats.watchSeconds / 60) },
+    { label: 'Shadowing', value: stats.shadow },
+    { label: 'Chính tả', value: stats.dictation },
+  ];
+  // Chế độ 14 ngày trên màn hình hẹp: ẩn bớt nhãn để không chồng chữ
+  const crowded = range === 14;
+  return (
+    <section className="card p-5 sm:p-6">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="text-lg font-extrabold">{range} ngày qua</h2>
+        <div className="flex items-center gap-3">
+          <span className="font-bold text-brand-600 dark:text-brand-300">{sum} XP</span>
+          <div role="group" aria-label="Khoảng thời gian" className="flex gap-1">
+            {([7, 14] as const).map((n) => (
+              <button key={n} type="button" aria-pressed={range === n} onClick={() => setRange(n)}
+                className={`${range === n ? 'btn-primary' : 'btn-ghost'} px-3 text-sm`}>{n} ngày</button>
+            ))}
+          </div>
+        </div>
+      </div>
+      <ol className={`mt-6 grid ${crowded ? 'grid-cols-14 gap-1 sm:gap-2' : 'grid-cols-7 gap-2 sm:gap-4'}`}>
+        {days.map(({ day, xp }, i) => {
+          const isToday = i === days.length - 1;
+          const hideDate = crowded && (days.length - 1 - i) % 3 !== 0;
+          return (
+            <li key={day} className="flex min-w-0 flex-col items-center gap-2 text-xs font-bold sm:text-sm">
+              <span className={`tabular-nums ${isToday ? 'text-brand-600 dark:text-brand-300' : ''} ${crowded ? 'max-sm:sr-only' : ''}`}>{xp}<span className="sr-only"> XP</span></span>
+              <div title={`${xp} XP`} className="flex h-28 w-full max-w-12 items-end overflow-hidden rounded-xl bg-surface-2">
+                <div className="w-full rounded-xl bg-brand transition-[height]" style={{ height: `${100 * xp / max}%` }} />
+              </div>
+              <time dateTime={day}
+                className={`whitespace-nowrap ${isToday ? 'text-brand-600 dark:text-brand-300' : 'muted'} ${hideDate ? 'max-lg:invisible' : ''}`}>
+                {isToday ? 'Nay' : day.slice(5).split('-').reverse().join('/')}
+              </time>
+            </li>
+          );
+        })}
+      </ol>
+      <h3 className="mt-5 text-sm font-extrabold">Hôm nay bạn đã luyện</h3>
+      <ul className="mt-2 flex flex-wrap gap-2">
+        {chips.map(({ label, value }) => (
+          <li key={label} className="rounded-full bg-surface-2 px-3 py-1.5 text-sm font-bold">
+            <span className="muted">{label}</span> <span className="tabular-nums">{value}</span>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
 export default function Home() {
   const { user } = useAuth();
   const q = useQuery({ queryKey: ['home'], queryFn: () => api.get<HomeSummary>('/home'), staleTime: 0 });
@@ -120,60 +259,10 @@ export default function Home() {
 
   return (
     <div className="space-y-6">
-      <header>
-        <h1 className="text-3xl font-black tracking-tight wrap-anywhere">Chào {user?.name}!</h1>
-        <p className="muted mt-1">{h.dueCount ? `Bạn có ${h.dueCount} thẻ đến hạn ôn tập.` : 'Bạn chưa có thẻ nào đến hạn ôn tập.'}</p>
-      </header>
-      <section className="grid grid-cols-2 gap-3 lg:grid-cols-5 lg:gap-5" aria-label="Tiến độ học">
-        <div className="col-span-2 rounded-2xl bg-indigo-600 p-5 text-white">
-          <div className="flex items-center justify-between gap-2">
-            <h2 className="flex items-center gap-2 text-xl font-black"><Trophy size={22} />Cấp {h.level}</h2>
-            <span className="text-sm font-bold">Tổng {h.xpTotal} XP</span>
-          </div>
-          <div className="mt-5 h-2 overflow-hidden rounded-full bg-indigo-400">
-            <div className="h-full rounded-full bg-amber-300" style={{ width: `${100 * h.current / h.needed}%` }} />
-          </div>
-          <p className="mt-2 text-sm">Còn {h.needed - h.current} XP để lên cấp {h.level + 1}</p>
-        </div>
-        <div className="card">
-          <Flame className="text-orange-500" />
-          <p className="mt-2 text-2xl font-black">{h.streak} ngày</p>
-          <p className="muted text-sm">Chuỗi ngày học</p>
-        </div>
-        <div className="card">
-          <Zap className="text-amber-500" />
-          <p className="mt-2 text-2xl font-black">{h.xpToday} XP</p>
-          <p className="muted text-sm">Hôm nay · mục tiêu {h.dailyGoal} XP</p>
-          <div role="progressbar" aria-label="Mục tiêu XP hôm nay" aria-valuemin={0} aria-valuemax={h.dailyGoal}
-            aria-valuenow={Math.min(h.xpToday, h.dailyGoal)}
-            className="mt-2 h-2 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
-            <div className={`h-full rounded-full ${h.xpToday >= h.dailyGoal ? 'bg-emerald-500' : 'bg-amber-400'}`}
-              style={{ width: `${Math.min(100, 100 * h.xpToday / h.dailyGoal)}%` }} />
-          </div>
-        </div>
-        <div className="card col-span-2 lg:col-span-1">
-          <BookMarked className="text-emerald-500" />
-          <p className="mt-2 text-2xl font-black">{h.vocabStats.total} từ</p>
-          <p className="muted text-sm">Đã lưu · {h.vocabStats.known} đã thuộc</p>
-        </div>
-      </section>
+      <Hero data={h} name={user?.name} />
+      <Shortcuts dueCount={h.dueCount} />
       <TodayPlan plan={h.plan} />
       <XpChart data={h} />
-      <nav aria-label="Học nhanh" className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-        {[
-          { to: '/review', label: `Ôn tập (${h.dueCount})`, icon: RotateCcw },
-          { to: '/explore', label: 'Xem video', icon: Compass },
-          { to: '/topics', label: 'Bộ từ chủ đề', icon: Layers },
-          { to: '/practice', label: 'Luyện tập', icon: Dumbbell },
-          { to: '/fluency', label: 'Luyện nói trôi chảy', icon: Mic },
-          { to: '/glossary', label: 'Giải thích thuật ngữ', icon: BookOpenText },
-        ].map(({ to, label, icon: Icon }) => (
-          <Link key={to} to={to} className="card flex items-center gap-3 font-extrabold hover:border-indigo-400">
-            <Icon className="shrink-0 text-indigo-500" size={22} />{label}
-            <ArrowUpRight className="ml-auto shrink-0 text-slate-400" size={18} />
-          </Link>
-        ))}
-      </nav>
     </div>
   );
 }

@@ -108,7 +108,7 @@ export default function PhrasesTab() {
             {item.sentence && <p lang="en" className="muted text-sm italic">“{item.sentence}”</p>}
             {item.note && <p className="muted text-sm">{item.note}</p>}
             {item.videoId && (
-              <Link className="inline-flex items-center gap-1 text-sm text-indigo-600 hover:underline" to={`/watch/${item.videoId}?t=${Math.floor(item.videoTime ?? 0)}`}>
+              <Link className="inline-flex items-center gap-1 text-sm text-brand-600 hover:underline" to={`/watch/${item.videoId}?t=${Math.floor(item.videoTime ?? 0)}`}>
                 <Play size={13} /> Xem trong video
               </Link>
             )}

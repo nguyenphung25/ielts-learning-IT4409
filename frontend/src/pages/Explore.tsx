@@ -92,7 +92,9 @@ export default function Explore() {
           const active = (params.get('q') ?? '') === query;
           return (
             <button key={label} type="button" aria-pressed={active}
-              className={`${active ? 'btn-primary' : 'btn-ghost'} shrink-0 text-sm`}
+              className={`min-h-10 shrink-0 rounded-full border px-4 text-sm font-bold transition-colors ${active
+                ? 'border-transparent bg-brand text-white'
+                : 'border-line bg-surface-2 text-ink hover:border-brand-400'}`}
               onClick={() => setParams(query ? { q: query } : {})}>
               {label}
             </button>

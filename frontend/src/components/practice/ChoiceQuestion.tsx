@@ -32,12 +32,12 @@ export default function ChoiceQuestion({ question, onAnswered }: Props) {
               className={`flex min-h-14 items-center gap-3 rounded-xl border px-3 text-left ${
                 answered && correct ? 'border-green-400 bg-green-50 dark:bg-green-950'
                   : wrong ? 'border-red-400 bg-red-50 dark:bg-red-950'
-                    : 'border-slate-200 hover:border-indigo-400 dark:border-slate-700'
+                    : 'border-slate-200 hover:border-brand-400 dark:border-slate-700'
               }`}
               disabled={answered}
               onClick={() => setSelected(option)}
             >
-              <span className="grid size-7 shrink-0 place-items-center rounded-lg bg-indigo-100 text-xs font-black text-indigo-700 dark:bg-indigo-900 dark:text-indigo-200">
+              <span className="grid size-7 shrink-0 place-items-center rounded-lg bg-brand-100 text-xs font-black text-brand-700 dark:bg-brand-900 dark:text-brand-200">
                 {String.fromCharCode(65 + index)}
               </span>
               {option}

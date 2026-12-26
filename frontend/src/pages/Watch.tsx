@@ -197,7 +197,7 @@ export default function Watch() {
           </>
         )}
       </div>
-      <aside className="min-w-0 lg:sticky lg:top-6 lg:self-start">
+      <aside className="min-w-0 lg:sticky lg:top-20 lg:self-start">
         {sentences.length > 0 && (
           <Transcript
             sentences={sentences}

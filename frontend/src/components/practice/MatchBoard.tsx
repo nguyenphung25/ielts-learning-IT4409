@@ -77,8 +77,8 @@ export default function MatchBoard({ questions, onFinish }: Props) {
       : isWrong
         ? 'match-shake border-red-400 bg-red-50 dark:bg-red-950'
         : isPicked
-          ? 'border-indigo-500 bg-indigo-50 dark:bg-indigo-950'
-          : 'border-slate-200 hover:border-indigo-400 dark:border-slate-700';
+          ? 'border-brand-500 bg-brand-50 dark:bg-brand-950'
+          : 'border-slate-200 hover:border-brand-400 dark:border-slate-700';
     return (
       <button
         key={question.key}

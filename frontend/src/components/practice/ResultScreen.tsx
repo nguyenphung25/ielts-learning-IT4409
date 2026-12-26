@@ -22,7 +22,7 @@ export default function ResultScreen({ total, wrong, xp, seconds, onRetryWrong, 
       <p className="text-3xl font-black">{correct}<span className="muted text-xl">/{total} câu đúng</span></p>
       {seconds != null && <p className="muted text-sm font-bold">Thời gian ghép cặp: {seconds} giây</p>}
       <div className="h-2 overflow-hidden rounded-full bg-slate-200 dark:bg-slate-800">
-        <div className="h-full rounded-full bg-indigo-600" style={{ width: `${percentage}%` }} />
+        <div className="h-full rounded-full bg-brand-600" style={{ width: `${percentage}%` }} />
       </div>
       <p className="text-amber-700 dark:text-amber-300">Bạn nhận được <b>{xp} XP</b></p>
 

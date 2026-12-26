@@ -40,7 +40,7 @@ export default function Transcript({ sentences, current, onPick, hidden }: {
             aria-current={s.i === current ? 'true' : undefined}
             className={`flex w-full gap-2 rounded-lg px-2 py-1.5 text-left ${
               s.i === current
-                ? 'bg-indigo-100 font-semibold dark:bg-indigo-900/50'
+                ? 'bg-brand-100 font-semibold dark:bg-brand-900/50'
                 : 'hover:bg-slate-100 dark:hover:bg-slate-800'
             }`}
           >

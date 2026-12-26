@@ -1,4 +1,4 @@
-import { BookA, BookMarked, Compass, Layers, LayoutDashboard, Shapes, ShieldCheck, Target, Timer, type LucideIcon } from 'lucide-react';
+import { BookA, BookMarked, Compass, Layers, LayoutDashboard, Library, Settings, Shapes, ShieldCheck, Target, Timer, TrendingUp, type LucideIcon } from 'lucide-react';
 
 interface NavItem {
   to: string;
@@ -13,11 +13,14 @@ interface NavItem {
 export const NAV: NavItem[] = [
   { to: '/', label: 'Trang chủ', icon: LayoutDashboard, mobile: true, group: 'Hằng ngày' },
   { to: '/review', label: 'Ôn tập', icon: Layers, mobile: true, group: 'Hằng ngày' },
-  { to: '/explore', label: 'Khám phá', icon: Compass, mobile: true, group: 'Nghe & xem', also: ['/watch'] },
+  { to: '/explore', label: 'Khám phá', icon: Compass, mobile: true, group: 'Nghe & xem', also: ['/watch', '/channel'] },
+  { to: '/library', label: 'Thư viện', icon: Library, mobile: false, group: 'Nghe & xem' },
   { to: '/notebook', label: 'Sổ từ', icon: BookMarked, mobile: true, group: 'Từ vựng & luyện tập' },
   { to: '/topics', label: 'Chủ đề', icon: Shapes, mobile: true, group: 'Từ vựng & luyện tập' },
   { to: '/practice', label: 'Luyện tập', icon: Target, mobile: false, group: 'Từ vựng & luyện tập' },
   { to: '/fluency', label: 'Nói 4/3/2', icon: Timer, mobile: false, group: 'Nói' },
+  { to: '/progress', label: 'Tiến độ', icon: TrendingUp, mobile: false, group: 'Của bạn' },
   { to: '/glossary', label: 'Thuật ngữ', icon: BookA, mobile: false, group: 'Khác' },
+  { to: '/settings', label: 'Cài đặt', icon: Settings, mobile: false, group: 'Khác' },
 ];
 export const ADMIN_NAV = { to: '/admin', label: 'Quản trị', icon: ShieldCheck };

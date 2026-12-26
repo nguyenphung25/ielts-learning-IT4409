@@ -31,6 +31,12 @@ export const loginSchema = z.object({
   password: z.string().min(1, 'Hãy nhập mật khẩu').max(200, 'Mật khẩu tối đa 200 ký tự'),
 });
 
+export const profileSchema = z.object({ name: registerSchema.shape.name });
+export const passwordSchema = z.object({
+  currentPassword: z.string().min(1, 'Hãy nhập mật khẩu hiện tại').max(200, 'Mật khẩu tối đa 200 ký tự'),
+  newPassword: registerSchema.shape.password,
+});
+
 export interface PublicUser {
   id: number;
   email: string;
@@ -59,6 +65,27 @@ export async function login(input: z.infer<typeof loginSchema>): Promise<PublicU
     throw new HttpError(401, 'Email hoặc mật khẩu không đúng');
   }
   return { id: row.id, email: row.email, name: row.name, role: row.role };
+}
+
+export function updateProfile(userId: number, input: z.infer<typeof profileSchema>): PublicUser {
+  const { name } = profileSchema.parse(input);
+  run('UPDATE users SET name = ? WHERE id = ?', name, userId);
+  return get<PublicUser>('SELECT id, email, name, role FROM users WHERE id = ?', userId)!;
+}
+
+/** Đổi mật khẩu và đăng xuất mọi phiên khác; phiên đang dùng (currentToken) được giữ lại */
+export async function changePassword(userId: number, input: z.infer<typeof passwordSchema>, currentToken?: string) {
+  const { currentPassword, newPassword } = passwordSchema.parse(input);
+  const row = get<{ password_hash: string }>('SELECT password_hash FROM users WHERE id = ?', userId);
+  // 400 chứ không phải 401: phiên đăng nhập vẫn hợp lệ, chỉ là nhập sai
+  if (!row || !(await verifyPassword(currentPassword, row.password_hash))) {
+    throw new HttpError(400, 'Mật khẩu hiện tại không đúng');
+  }
+  const hash = await hashPassword(newPassword);
+  tx(() => {
+    run('UPDATE users SET password_hash = ? WHERE id = ?', hash, userId);
+    run('DELETE FROM sessions WHERE user_id = ? AND token_hash <> ?', userId, currentToken ? sha256(currentToken) : '');
+  });
 }
 
 // ---------- Phiên đăng nhập ----------

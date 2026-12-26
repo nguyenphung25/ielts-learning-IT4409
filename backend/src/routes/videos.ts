@@ -5,7 +5,7 @@ import { uid } from '../lib/auth.ts';
 import { HttpError } from '../lib/errors.ts';
 import { addXp, XP } from '../services/activity.ts';
 import { getTranscript, saveUploadedTranscript } from '../services/transcript.ts';
-import { getVideoMeta, searchVideos, thumbOf } from '../services/youtube.ts';
+import { CURATED_CHANNELS, getChannelVideos, getVideoMeta, searchVideos, thumbOf } from '../services/youtube.ts';
 
 export const videosRouter = Router();
 
@@ -15,6 +15,15 @@ const videoId = z.string().regex(/^[\w-]{11}$/, 'ID video không hợp lệ');
 videosRouter.get('/videos/search', async (req, res) => {
   const { q } = z.object({ q: z.string().trim().min(1, 'Nhập từ khoá').max(200) }).parse(req.query);
   res.json({ items: await searchVideos(q) });
+});
+
+videosRouter.get('/videos/channels', (_req, res) => {
+  res.json({ items: CURATED_CHANNELS });
+});
+
+videosRouter.get('/videos/channels/:id', async (req, res) => {
+  const id = z.string().regex(/^UC[\w-]{22}$/, 'ID kênh không hợp lệ').parse(req.params.id);
+  res.json(await getChannelVideos(id));
 });
 
 /** Video đã xem (mặc định) hoặc đã lưu (?saved=1) của người đang đăng nhập, mới xem trước */

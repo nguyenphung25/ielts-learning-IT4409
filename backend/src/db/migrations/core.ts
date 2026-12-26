@@ -42,4 +42,16 @@ export const core: Migration[] = [
       INSERT INTO settings (key, value) VALUES ('allow_registration', 'true');
     `,
   },
+  {
+    id: 'core-002',
+    sql: `
+      CREATE TABLE user_settings (
+        user_id      INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+        daily_goal   INTEGER NOT NULL DEFAULT 50,
+        new_per_day  INTEGER NOT NULL DEFAULT 10,
+        tts_rate     REAL NOT NULL DEFAULT 1.0,
+        auto_pause   INTEGER NOT NULL DEFAULT 0
+      );
+    `,
+  },
 ];

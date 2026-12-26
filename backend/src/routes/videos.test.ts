@@ -142,3 +142,13 @@ test('tải phụ đề lên cho video chưa có phụ đề', async () => {
   assert.equal((await (await call(`/videos/${NEW}`)).json()).sentences.length, 1);
   assert.equal(get<{ source: string }>('SELECT source FROM transcripts WHERE video_id = ?', NEW)!.source, 'upload');
 });
+
+test('kênh gợi ý: danh sách, chặn id sai và kênh lạ', async () => {
+  const res = await call('/videos/channels');
+  assert.equal(res.status, 200);
+  const { items } = await res.json();
+  assert.ok(items.length >= 6);
+  assert.ok(items.every((c: { id: string }) => /^UC[\w-]{22}$/.test(c.id)));
+  assert.equal((await call('/videos/channels/abc')).status, 400);
+  assert.equal((await call(`/videos/channels/UC${'x'.repeat(22)}`)).status, 404);
+});

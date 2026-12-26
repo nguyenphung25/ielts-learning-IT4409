@@ -10,7 +10,7 @@ import Admin from './pages/Admin.tsx';
 import Auth from './pages/Auth.tsx';
 
 // Các trang được ghép từ nhánh riêng, không tạo tệp trùng đường dẫn khi hợp nhất.
-const pages = import.meta.glob<ComponentType>('./pages/{Explore,Watch,Notebook,Review,Practice,Topics,TopicDetail,Fluency,Glossary}.tsx',
+const pages = import.meta.glob<ComponentType>('./pages/{Explore,Watch,Library,Channel,Notebook,Review,Practice,Topics,TopicDetail,Fluency,Progress,Settings,Glossary}.tsx',
   { eager: true, import: 'default' });
 
 function feature(name: string, title: string) {
@@ -34,6 +34,8 @@ export default function App() {
       <Route element={<AppShell />}>
         <Route index element={<Home />} />
         <Route path="explore" element={feature('Explore', 'Khám phá')} />
+        <Route path="library" element={feature('Library', 'Thư viện của tôi')} />
+        <Route path="channel/:id" element={feature('Channel', 'Kênh YouTube')} />
         <Route path="watch/:id" element={feature('Watch', 'Xem video')} />
         <Route path="notebook" element={feature('Notebook', 'Sổ từ')} />
         <Route path="review" element={feature('Review', 'Ôn tập')} />
@@ -41,6 +43,8 @@ export default function App() {
         <Route path="topics" element={feature('Topics', 'Chủ đề')} />
         <Route path="topics/:slug" element={feature('TopicDetail', 'Bộ từ chủ đề')} />
         <Route path="fluency" element={feature('Fluency', 'Nói trôi chảy 4/3/2')} />
+        <Route path="progress" element={feature('Progress', 'Tiến độ học tập')} />
+        <Route path="settings" element={feature('Settings', 'Cài đặt')} />
         <Route path="glossary" element={feature('Glossary', 'Thuật ngữ học tập')} />
         {user.role === 'admin' && <Route path="admin" element={<Admin />} />}
         <Route path="*" element={<Navigate to="/" replace />} />

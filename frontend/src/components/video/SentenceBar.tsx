@@ -7,13 +7,17 @@ import type { Sentence } from '../../types/videos.ts';
 /** Bỏ dấu câu đầu/cuối: "papers." → "papers", giữ nháy giữa từ: "don't" */
 export const cleanWord = (t: string) => t.replace(/^[^\p{L}\p{N}']+|[^\p{L}\p{N}']+$/gu, '').replace(/^'+|'+$/g, '');
 
-export default function SentenceBar({ sentence, statuses, onWord, hidden }: {
+export default function SentenceBar({ sentence, statuses, onWord, hidden, currentTime, tenseMap }: {
   sentence: Sentence;
   /** Từ đã lưu (chữ thường) → trạng thái học */
   statuses?: ReadonlyMap<string, string>;
   onWord: (word: string, rect: DOMRect) => void;
   /** Che câu (tab Chính tả) để không lộ đáp án */
   hidden?: boolean;
+  /** Thời điểm trình phát (giây) để tô từ đang được đọc, khi câu có mốc thời gian từng từ */
+  currentTime?: number;
+  /** Vị trí từ trong câu → tên thì (Kính thì) */
+  tenseMap?: Record<number, string>;
 }) {
   // Giữ trạng thái bật khi chuyển câu: câu mới được dịch luôn
   const [showVi, setShowVi] = useState(false);
@@ -30,6 +34,16 @@ export default function SentenceBar({ sentence, statuses, onWord, hidden }: {
     retry: false,
   });
 
+  const tokens = sentence.text.split(' ');
+  const words = (sentence as Sentence & { words?: { w: string; s: number; e: number }[] }).words;
+  let spoken = -1;
+  // Chỉ tô khi số mốc thời gian khớp số từ, tránh tô lệch
+  if (words?.length === tokens.length && currentTime !== undefined && currentTime <= sentence.end) {
+    words.forEach((word, k) => {
+      if (word.s <= currentTime) spoken = k;
+    });
+  }
+
   if (hidden) {
     return (
       <p className="card muted text-center text-lg">Câu đang phát được ẩn — nghe và gõ lại ở tab Chính tả.</p>
@@ -38,7 +52,7 @@ export default function SentenceBar({ sentence, statuses, onWord, hidden }: {
   return (
     <div className="card space-y-2 text-center">
       <p className="text-xl leading-loose" aria-live="polite">
-        {sentence.text.split(' ').map((tok, k) => {
+        {tokens.map((tok, k) => {
           const w = cleanWord(tok);
           if (!w) return <span key={k}>{tok} </span>;
           return (
@@ -48,6 +62,8 @@ export default function SentenceBar({ sentence, statuses, onWord, hidden }: {
                 title={`Tra từ “${w}”`}
                 className="word-token"
                 data-status={statuses?.get(w.toLowerCase())}
+                data-spoken={k === spoken || undefined}
+                data-tense={tenseMap?.[k]}
                 onClick={(e) => onWord(w, e.currentTarget.getBoundingClientRect())}
               >
                 {tok}

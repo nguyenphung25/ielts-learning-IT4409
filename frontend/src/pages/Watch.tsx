@@ -169,6 +169,7 @@ export default function Watch() {
             hidden={tab === 'dictation'}
             sentence={sentences[cur]}
             statuses={statuses}
+            currentTime={playing ? time : undefined}
             onWord={(word, rect) => {
               controls.pause();
               setPicked({ word, rect, sentence: sentences[cur] });

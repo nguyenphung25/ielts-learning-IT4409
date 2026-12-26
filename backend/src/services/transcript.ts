@@ -1,7 +1,7 @@
 import { get, run } from '../db/index.ts';
 import { HttpError } from '../lib/errors.ts';
-import { segmentSentences, wordsFromJson3, type Json3, type Sentence } from './transcript-parse.ts';
-import { getYt, saveVideoMeta } from './youtube.ts';
+import { parseSrtOrVtt, segmentSentences, wordsFromJson3, type Json3, type Sentence } from './transcript-parse.ts';
+import { getYt, saveVideoMeta, thumbOf } from './youtube.ts';
 
 interface Track { lang: string; kind: 'manual' | 'asr'; baseUrl: string }
 
@@ -62,4 +62,16 @@ export async function getTranscript(videoId: string): Promise<{ sentences: Sente
     videoId, track.lang, track.kind, JSON.stringify(sentences),
   );
   return { sentences, kind: track.kind };
+}
+
+/** Lưu phụ đề người dùng tải lên, thay phụ đề đang cache của video (dùng chung cho mọi người) */
+export function saveUploadedTranscript(videoId: string, content: string): Sentence[] {
+  const sentences = parseSrtOrVtt(content).map(({ i, start, end, text }) => ({ i, start, end, text }));
+  if (!sentences.length) throw new HttpError(400, 'Không đọc được câu nào — hãy kiểm tra định dạng .srt hoặc .vtt');
+  run('INSERT OR IGNORE INTO videos (id, thumbnail) VALUES (?, ?)', videoId, thumbOf(videoId));
+  run(
+    "INSERT OR REPLACE INTO transcripts (video_id, lang, kind, sentences, source) VALUES (?, 'en', 'manual', ?, 'upload')",
+    videoId, JSON.stringify(sentences),
+  );
+  return sentences;
 }

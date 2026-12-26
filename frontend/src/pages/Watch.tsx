@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router';
-import { useQuery } from '@tanstack/react-query';
-import { ArrowLeft } from 'lucide-react';
-import { getVideo } from '../api/videos.ts';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { ArrowLeft, Bookmark, BookmarkCheck, Upload } from 'lucide-react';
+import { getVideo, setSaved } from '../api/videos.ts';
 import { ApiError } from '../lib/api.ts';
 import { useWatchHotkeys } from '../hooks/useWatchHotkeys.ts';
 import { useWatchProgress } from '../hooks/useWatchProgress.ts';
@@ -12,12 +12,15 @@ import PlayerControlsBar from '../components/video/PlayerControlsBar.tsx';
 import SentenceBar from '../components/video/SentenceBar.tsx';
 import { DictationPanel, ShadowingPanel, WordPopover } from '../components/video/slots.ts';
 import Transcript from '../components/video/Transcript.tsx';
-import type { Sentence } from '../types/videos.ts';
+import NotesPanel from '../components/video/NotesPanel.tsx';
+import UploadSubtitleModal from '../components/video/UploadSubtitleModal.tsx';
+import type { Sentence, VideoDetail } from '../types/videos.ts';
 import ErrorBox from '../components/ui/ErrorBox.tsx';
 import Spinner from '../components/ui/Spinner.tsx';
 
-type Tab = 'watch' | 'shadow' | 'dictation';
-const TABS: [Tab, string][] = [['watch', 'Xem'], ['shadow', 'Shadowing'], ['dictation', 'Chính tả']];
+type Tab = 'watch' | 'shadow' | 'dictation' | 'notes';
+const TABS: [Tab, string][] = [['watch', 'Xem'], ['shadow', 'Shadowing'], ['dictation', 'Chính tả'], ['notes', 'Ghi chú']];
+const isPractice = (t: Tab) => t === 'shadow' || t === 'dictation';
 
 export default function Watch() {
   const { id = '' } = useParams();
@@ -30,7 +33,7 @@ export default function Watch() {
   // đúng đầu câu sau, nếu đổi theo thời gian thì bảng bị tạo lại và mất bài đang làm
   const [tab, setTab] = useState<Tab>('watch');
   const [locked, setLocked] = useState(0);
-  const practicing = tab !== 'watch';
+  const practicing = isPractice(tab);
   const cur = practicing ? Math.min(locked, Math.max(0, sentences.length - 1)) : playingIdx;
 
   // Tự dừng sau mỗi câu: vừa phát sang câu kế tiếp → dừng và tua về đầu câu đó,
@@ -78,12 +81,33 @@ export default function Watch() {
   });
 
   function switchTab(t: Tab) {
-    if (t !== 'watch') {
+    if (isPractice(t)) {
       controls.pause();
       setLocked(playingIdx);
     }
     setPicked(null);
     setTab(t);
+  }
+
+  const qc = useQueryClient();
+  const bookmark = useMutation({
+    mutationFn: ({ video, saved }: VideoDetail) => setSaved(video, !saved),
+    onSuccess: ({ saved }, { video }) => {
+      qc.setQueryData<VideoDetail>(['video', video.id], (d) => d && { ...d, saved });
+      qc.invalidateQueries({ queryKey: ['videos', 'history'] });
+    },
+  });
+
+  const [uploading, setUploading] = useState(false);
+  async function applyUpload(data: VideoDetail) {
+    await qc.cancelQueries({ queryKey: ['video', data.video.id] });
+    qc.setQueryData(['video', data.video.id], data);
+    // Phụ đề mới → bỏ câu đang luyện và từ đang tra của phụ đề cũ
+    setTab('watch');
+    setLocked(0);
+    setPicked(null);
+    lastIdx.current = 0;
+    setUploading(false);
   }
 
   return (
@@ -94,14 +118,37 @@ export default function Watch() {
         {/* Server đã báo lỗi (sai id, không có phụ đề) thì không hiện thêm lỗi của trình phát */}
         {playerError && !q.error && <p className="card error" role="alert">{playerError}</p>}
 
-        {q.data && <h1 className="text-lg font-extrabold">{q.data.video.title}</h1>}
+        {q.data && (
+          <div className="flex flex-wrap items-start justify-between gap-2">
+            <h1 className="min-w-0 flex-1 basis-60 text-lg font-extrabold">{q.data.video.title}</h1>
+            <div className="flex flex-wrap gap-2">
+              <button type="button" className="btn-ghost text-sm" aria-pressed={q.data.saved}
+                disabled={bookmark.isPending} onClick={() => bookmark.mutate(q.data)}>
+                {q.data.saved ? <BookmarkCheck size={18} /> : <Bookmark size={18} />}
+                {q.data.saved ? 'Đã lưu' : 'Lưu video'}
+              </button>
+              <button type="button" className="btn-ghost text-sm" onClick={() => setUploading(true)}>
+                <Upload size={18} /> Tải phụ đề (.srt/.vtt)
+              </button>
+            </div>
+          </div>
+        )}
+        {bookmark.error && <p className="error text-sm" role="alert">{bookmark.error.message}</p>}
         {q.isLoading && <Spinner />}
         {q.error && (
           <div className="space-y-2">
             {/* Lỗi 4xx (không có phụ đề, sai id) thử lại cũng vậy → chỉ cho thử lại khi lỗi mạng/máy chủ */}
             <ErrorBox error={q.error}
               onRetry={q.error instanceof ApiError && q.error.status < 500 ? undefined : () => q.refetch()} />
-            <Link to="/explore" className="btn-ghost"><ArrowLeft size={18} /> Chọn video khác</Link>
+            <div className="flex flex-wrap gap-2">
+              {/* 400 = id sai, tải phụ đề cũng không cứu được */}
+              {!(q.error instanceof ApiError && q.error.status === 400) && (
+                <button type="button" className="btn-primary" onClick={() => setUploading(true)}>
+                  <Upload size={18} /> Tải phụ đề (.srt/.vtt)
+                </button>
+              )}
+              <Link to="/explore" className="btn-ghost"><ArrowLeft size={18} /> Chọn video khác</Link>
+            </div>
           </div>
         )}
         {sentences[cur] && (
@@ -130,7 +177,7 @@ export default function Watch() {
 
         {sentences[cur] && (
           <>
-            <div className="flex gap-2" role="tablist" aria-label="Chế độ học">
+            <div className="flex flex-wrap gap-2" role="tablist" aria-label="Chế độ học">
               {TABS.map(([t, label]) => (
                 <button key={t} type="button" role="tab" aria-selected={tab === t}
                   className={tab === t ? 'btn-primary' : 'btn-ghost'} onClick={() => switchTab(t)}>
@@ -146,6 +193,7 @@ export default function Watch() {
               <DictationPanel key={cur} videoId={id} sentence={sentences[cur]} player={controls}
                 onNext={() => jumpTo(Math.min(cur + 1, sentences.length - 1))} />
             )}
+            {tab === 'notes' && <NotesPanel key={id} videoId={id} time={time} player={controls} />}
           </>
         )}
       </div>
@@ -159,6 +207,9 @@ export default function Watch() {
           />
         )}
       </aside>
+      {uploading && (
+        <UploadSubtitleModal videoId={id} onClose={() => setUploading(false)} onUploaded={applyUpload} />
+      )}
     </div>
   );
 }

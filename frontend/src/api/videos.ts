@@ -1,9 +1,22 @@
 import { api, qs } from '../lib/api.ts';
-import type { VideoCard, VideoDetail, WatchedVideo } from '../types/videos.ts';
+import type { VideoCard, VideoDetail, VideoInfo, VideoNote, WatchedVideo } from '../types/videos.ts';
 
 export const searchVideos = (q: string) => api.get<{ items: VideoCard[] }>(`/videos/search${qs({ q })}`);
 export const getVideo = (id: string) => api.get<VideoDetail>(`/videos/${id}`);
 export const getHistory = () => api.get<{ items: WatchedVideo[] }>('/videos/history');
+export const getSaved = () => api.get<{ items: WatchedVideo[] }>('/videos/history?saved=1');
+export const setSaved = (v: Omit<VideoInfo, 'thumbnail'>, saved: boolean) =>
+  api.put<{ saved: boolean }>(`/videos/${v.id}/saved`, {
+    saved, title: v.title, channel: v.channel, durationSec: v.durationSec,
+  });
+export const deleteHistory = (id: string) => api.del<null>(`/videos/${id}/history`);
+export const getNotes = (id: string) => api.get<{ items: VideoNote[] }>(`/videos/${id}/notes`);
+export const addNote = (id: string, timeSec: number, content: string) =>
+  api.post<VideoNote>(`/videos/${id}/notes`, { timeSec, content });
+export const deleteNote = (id: string, noteId: number) => api.del<null>(`/videos/${id}/notes/${noteId}`);
+export const uploadTranscript = (id: string, content: string) =>
+  api.post<VideoDetail>(`/videos/${id}/transcript`, { content });
+export const translateSentence = (text: string) => api.post<{ text: string }>('/translate', { text });
 export const sendProgress = (id: string, position: number, seconds: number) =>
   api.post<{ xp: number }>(`/videos/${id}/progress`, { position, seconds });
 

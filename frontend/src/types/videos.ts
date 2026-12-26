@@ -32,6 +32,8 @@ export interface VideoDetail {
   sentences: Sentence[];
   /** manual: phụ đề do người viết · asr: phụ đề tự động của YouTube */
   kind: 'manual' | 'asr';
+  /** Người đang đăng nhập đã lưu video này chưa */
+  saved: boolean;
 }
 
 /** Một video trong lịch sử xem — GET /api/videos/history */
@@ -39,6 +41,15 @@ export interface WatchedVideo extends VideoInfo {
   /** Vị trí đang xem dở (giây) */
   lastPosition: number;
   lastWatchedAt: string;
+  saved: boolean;
+}
+
+/** Ghi chú theo mốc thời gian — GET /api/videos/:id/notes */
+export interface VideoNote {
+  id: number;
+  timeSec: number;
+  content: string;
+  createdAt: string;
 }
 
 /** Điều khiển trình phát — bảng shadowing, chính tả nhận object này qua props để phát từng câu */

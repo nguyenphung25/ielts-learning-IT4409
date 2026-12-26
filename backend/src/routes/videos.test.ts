@@ -19,10 +19,10 @@ const reg = await fetch(base + '/auth/register', {
 });
 const cookie = reg.headers.get('set-cookie')!.split(';')[0];
 
-function call(path: string, body?: object) {
+function call(path: string, body?: object, method = body ? 'POST' : 'GET', as = cookie) {
   return fetch(base + path, {
-    method: body ? 'POST' : 'GET',
-    headers: { cookie, 'Content-Type': 'application/json' },
+    method,
+    headers: { cookie: as, 'Content-Type': 'application/json' },
     body: body && JSON.stringify(body),
   });
 }
@@ -77,4 +77,68 @@ test('lịch sử xem: mới xem trước, có vị trí đang dừng', async ()
   assert.equal(items.length, 1);
   assert.equal(items[0].id, ID);
   assert.equal(items[0].lastPosition, 180);
+});
+
+const reg2 = await fetch(base + '/auth/register', {
+  method: 'POST',
+  headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify({ name: 'Other', email: 'other@example.org', password: 'hoc-ielts' }),
+});
+const other = reg2.headers.get('set-cookie')!.split(';')[0];
+const ids = async (query = '', as = cookie) =>
+  (await (await call(`/videos/history${query}`, undefined, 'GET', as)).json()).items.map((x: { id: string }) => x.id);
+
+test('lưu video: không lọt vào lịch sử, không ảnh hưởng XP, riêng từng người', async () => {
+  const NEW = 'dQw4w9WgXcQ';
+  assert.equal((await call(`/videos/${NEW}/saved`, { saved: true, title: 'Bài mới' }, 'PUT', other)).status, 200);
+  assert.deepEqual(await ids('?saved=1', other), [NEW]);
+  assert.deepEqual(await ids('', other), []);
+  assert.deepEqual(await ids('?saved=1'), []);
+  // Lưu trước rồi mới xem vẫn được cộng đủ thời gian
+  assert.deepEqual(await (await call(`/videos/${NEW}/progress`, { position: 60, seconds: 60 }, 'POST', other)).json(), { xp: 1 });
+  assert.deepEqual(await ids('', other), [NEW]);
+
+  // Không ghi đè tên video đã có
+  await call(`/videos/${ID}/saved`, { saved: true, title: 'Tên giả' }, 'PUT', other);
+  assert.equal(get<{ title: string }>('SELECT title FROM videos WHERE id = ?', ID)!.title, 'Procrastinator');
+  assert.equal((await (await call(`/videos/${ID}`, undefined, 'GET', other)).json()).saved, true);
+  assert.equal((await (await call(`/videos/${ID}`)).json()).saved, false);
+  await call(`/videos/${ID}/saved`, { saved: false }, 'PUT', other);
+  assert.deepEqual(await ids('?saved=1', other), [NEW]);
+});
+
+test('xoá khỏi lịch sử: vẫn giữ video đã lưu và không cày lại được XP', async () => {
+  await call(`/videos/${ID}/saved`, { saved: true }, 'PUT');
+  assert.equal((await call(`/videos/${ID}/history`, undefined, 'DELETE')).status, 204);
+  assert.deepEqual(await ids(), []);
+  assert.deepEqual(await ids('?saved=1'), [ID]);
+  assert.deepEqual(await (await call(`/videos/${ID}/progress`, { position: 5, seconds: 60 })).json(), { xp: 0 });
+  assert.deepEqual(await ids(), [ID]);
+});
+
+test('ghi chú: thêm, xem theo thời gian, xoá; người khác không thấy', async () => {
+  const path = `/videos/${ID}/notes`;
+  assert.equal((await call(path, { timeSec: 5, content: '   ' })).status, 400);
+  const late = await call(path, { timeSec: 90, content: 'sau' });
+  assert.equal(late.status, 201);
+  await call(path, { timeSec: 12.5, content: 'trước' });
+  const { items } = await (await call(path)).json();
+  assert.deepEqual(items.map((n: { content: string }) => n.content), ['trước', 'sau']);
+
+  assert.deepEqual((await (await call(path, undefined, 'GET', other)).json()).items, []);
+  assert.equal((await call(`${path}/${items[0].id}`, undefined, 'DELETE', other)).status, 404);
+  assert.equal((await call(`${path}/${items[0].id}`, undefined, 'DELETE')).status, 204);
+  assert.equal((await (await call(path)).json()).items.length, 1);
+});
+
+test('tải phụ đề lên cho video chưa có phụ đề', async () => {
+  const NEW = 'abcdefgh123';
+  assert.equal((await call(`/videos/${NEW}/transcript`, { content: 'rác' })).status, 400);
+  assert.equal(get('SELECT 1 FROM videos WHERE id = ?', NEW), undefined);
+
+  const res = await call(`/videos/${NEW}/transcript`, { content: 'WEBVTT\n\n00:01.000 --> 00:02.000\nHello world.' });
+  assert.equal(res.status, 200);
+  assert.equal((await res.json()).sentences[0].text, 'Hello world.');
+  assert.equal((await (await call(`/videos/${NEW}`)).json()).sentences.length, 1);
+  assert.equal(get<{ source: string }>('SELECT source FROM transcripts WHERE video_id = ?', NEW)!.source, 'upload');
 });

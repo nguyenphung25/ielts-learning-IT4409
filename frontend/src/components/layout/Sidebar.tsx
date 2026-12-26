@@ -3,6 +3,7 @@ import { NavLink } from 'react-router';
 import { useAuth, useLogout } from '../../hooks/useAuth.ts';
 import { ADMIN_NAV, NAV } from './nav.ts';
 import Brand from './Brand.tsx';
+import ThemeToggle from './ThemeToggle.tsx';
 
 export function AccountMenu() {
   const { user } = useAuth();
@@ -38,6 +39,7 @@ export default function Sidebar() {
           </NavLink>
         ))}
       </nav>
+      <ThemeToggle className="mb-3 w-full shrink-0" showLabel />
       <AccountMenu />
     </aside>
   );

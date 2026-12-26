@@ -36,3 +36,55 @@ test('trang chủ chỉ tính dữ liệu của người dùng hiện tại và 
   assert.equal(summary.last7[0].day, addDays(today, -6));
   assert.deepEqual(summary.last7.map((day) => day.xp), [0, 0, 0, 0, 0, 0, 4]);
 });
+
+test('trả về 14 ngày XP, 7 ngày cuối khớp last7 và mục tiêu ngày', () => {
+  const summary = homeSummary(1);
+  const today = localDay();
+  assert.equal(summary.last14.length, 14);
+  assert.equal(summary.last14[0].day, addDays(today, -13));
+  assert.equal(summary.last14[6].xp, 105);
+  assert.deepEqual(summary.last7, summary.last14.slice(7));
+  assert.equal(summary.dailyGoal, 50);
+});
+
+test('người dùng chưa học gì có số liệu bằng 0 và chưa xong bước nào', () => {
+  run("INSERT INTO users (email, name, password_hash) VALUES ('c@example.org','C','x')");
+  const summary = homeSummary(3);
+  assert.deepEqual(summary.todayStats, { reviews: 0, newWords: 0, practice: 0, watchSeconds: 0, shadow: 0, dictation: 0 });
+  assert.deepEqual(summary.vocabStats, { total: 0, known: 0, learning: 0, fresh: 0 });
+  assert.deepEqual(summary.plan.map((step) => [step.id, step.done]), [['review', false], ['video', false], ['practice', false]]);
+});
+
+test('thống kê từ vựng phân loại đúng và chỉ của người dùng hiện tại', () => {
+  const add = (user: number, word: string, known: number, state: number) =>
+    run('INSERT INTO words (user_id, word, known, state) VALUES (?, ?, ?, ?)', user, word, known, state);
+  add(3, 'alpha', 1, 2);
+  add(3, 'beta', 0, 2);
+  add(3, 'gamma', 0, 0);
+  add(3, 'delta', 0, 0);
+  add(2, 'other', 0, 0);
+  assert.deepEqual(homeSummary(3).vocabStats, { total: 4, known: 1, learning: 1, fresh: 2 });
+});
+
+test('lộ trình hôm nay hoàn thành theo hoạt động thật', () => {
+  const done = () => homeSummary(3).plan.map((step) => step.done);
+  addXp(3, 2, 'reviews', 4);
+  addXp(3, 1, 'watch_seconds', 119);
+  addXp(3, 3, 'new_words', 2);
+  // Còn thẻ đến hạn nên 4 lượt ôn chưa đủ
+  assert.deepEqual(done(), [false, false, false]);
+  addXp(3, 2, 'reviews');
+  addXp(3, 1, 'watch_seconds');
+  addXp(3, 3, 'new_words');
+  assert.deepEqual(done(), [true, true, true]);
+  assert.deepEqual(homeSummary(3).todayStats,
+    { reviews: 5, newWords: 3, practice: 0, watchSeconds: 120, shadow: 0, dictation: 0 });
+});
+
+test('hết thẻ đến hạn, shadowing và luyện tập cũng được tính', () => {
+  run("INSERT INTO users (email, name, password_hash) VALUES ('d@example.org','D','x')");
+  addXp(4, 2, 'reviews');
+  addXp(4, 3, 'shadow');
+  addXp(4, 3, 'practice');
+  assert.deepEqual(homeSummary(4).plan.map((step) => step.done), [true, true, true]);
+});

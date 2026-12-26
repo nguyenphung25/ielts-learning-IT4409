@@ -4,6 +4,15 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>IELTS Learn</title>
+    <script>
+      // Áp dụng giao diện trước khi vẽ để tránh chớp màn hình (giữ khớp với hooks/useTheme.ts)
+      (function () {
+        var theme = 'system';
+        try { theme = localStorage.getItem('theme') || 'system'; } catch (e) {}
+        var dark = theme === 'dark' || (theme !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches);
+        document.documentElement.classList.toggle('dark', dark);
+      })();
+    </script>
   </head>
   <body>
     <div id="root"></div>

@@ -1,5 +1,7 @@
-import type { KeyboardEvent } from 'react';
-import { Volume2 } from 'lucide-react';
+import type { MouseEvent, ReactNode } from 'react';
+import { Video, Volume2 } from 'lucide-react';
+import { Link } from 'react-router';
+import { cn } from '../../lib/cn.ts';
 import type { ReviewCard } from '../../types/review.ts';
 
 interface FlashcardProps {
@@ -10,50 +12,84 @@ interface FlashcardProps {
 }
 
 export default function Flashcard({ card, flipped, onFlip, onSpeak }: FlashcardProps) {
-  function onKeyDown(event: KeyboardEvent<HTMLDivElement>) {
-    if (event.target !== event.currentTarget) return;
-    if (event.key === 'Enter' || event.key === ' ') {
-      event.preventDefault();
-      onFlip();
-    }
-  }
+  const audioButton = (
+    <button
+      type="button"
+      className="press grid size-11 shrink-0 place-items-center rounded-2xl bg-brand-100 text-brand-700 [--edge:var(--color-brand-300)] dark:bg-brand-900 dark:text-brand-200 dark:[--edge:var(--color-brand-950)]"
+      aria-label={`Nghe cách phát âm từ ${card.word}`}
+      onClick={(event: MouseEvent) => {
+        event.stopPropagation();
+        onSpeak();
+      }}
+    >
+      <Volume2 size={20} />
+    </button>
+  );
 
   return (
-    <section className="card relative mx-auto min-h-72 max-w-2xl overflow-hidden p-6 text-center sm:p-9">
+    <section className="perspective mx-auto max-w-2xl" aria-live="polite">
+      {/* Hai mặt xếp chung một ô lưới để thẻ cao theo mặt dài hơn; bàn phím lật bằng Space hoặc nút bên dưới */}
       <div
-        role="button"
-        tabIndex={0}
-        aria-label={flipped ? 'Mặt sau của thẻ. Bấm để xem lại mặt trước.' : 'Bấm để lật thẻ.'}
-        className="cursor-pointer outline-offset-4"
         onClick={onFlip}
-        onKeyDown={onKeyDown}
+        className={cn('preserve-3d grid cursor-pointer transition-transform duration-500', flipped && 'rotate-y-180')}
       >
-        <p className="muted text-xs font-extrabold tracking-widest">
-          {flipped ? 'NGHĨA CỦA TỪ' : 'TỪ VỰNG'}
-        </p>
-        <h2 className="mt-7 wrap-anywhere text-4xl font-black tracking-tight sm:text-5xl">{card.word}</h2>
-        {card.ipa && <p className="muted mt-2 font-mono">{card.ipa}</p>}
+        <Face hidden={flipped} stripe="bg-brand">
+          {card.lapses > 0 && (
+            <span className="absolute left-4 top-5 rounded-full bg-rose-100 px-3 py-1 text-xs font-bold text-rose-700 dark:bg-rose-950 dark:text-rose-300">
+              Đã quên {card.lapses} lần
+            </span>
+          )}
+          <div className="flex flex-1 flex-col items-center justify-center gap-3 py-10">
+            <h2 className="wrap-anywhere font-display text-4xl font-black tracking-tight sm:text-5xl">{card.word}</h2>
+            {card.ipa && <p className="muted font-ipa text-lg">{card.ipa}</p>}
+            {audioButton}
+          </div>
+          <p className="muted text-xs font-semibold">Bấm hoặc nhấn Space để lật</p>
+        </Face>
 
-        {flipped ? (
-          <div className="mt-6 border-t border-slate-200 pt-5 dark:border-slate-700">
-            <p className="text-xl font-extrabold text-brand-700 dark:text-brand-300">
+        <Face hidden={!flipped} stripe="bg-linear-to-r from-emerald-400 to-sky-400" className="rotate-y-180">
+          <div className="flex items-center justify-center gap-3 border-b border-line pb-3">
+            <div className="min-w-0">
+              <h2 className="wrap-anywhere text-2xl font-black">{card.word}</h2>
+              {card.ipa && <p className="muted font-ipa text-sm">{card.ipa}</p>}
+            </div>
+            {audioButton}
+          </div>
+          <div className="flex flex-1 flex-col items-center justify-center gap-3 py-4">
+            <p className="wrap-anywhere font-display text-2xl font-black text-brand-700 sm:text-3xl dark:text-brand-300">
               {card.meaningVi || 'Chưa có nghĩa tiếng Việt'}
             </p>
-            {card.definition && <p className="muted mt-2">{card.definition}</p>}
-            {card.sentence && <blockquote className="muted mt-3 text-sm italic">“{card.sentence}”</blockquote>}
+            {card.definition && <p className="muted text-sm">{card.definition}</p>}
+            {card.sentence && (
+              <blockquote className="w-full rounded-2xl bg-surface-2 px-4 py-3">
+                <p className="wrap-anywhere font-semibold italic">“{card.sentence}”</p>
+                {card.sentenceVi && <p className="muted mt-1 text-sm">{card.sentenceVi}</p>}
+              </blockquote>
+            )}
+            {card.videoId && (
+              <Link
+                className="btn-ghost"
+                to={`/watch/${card.videoId}?t=${Math.floor(card.videoTime ?? 0)}`}
+                onClick={(event) => event.stopPropagation()}
+              >
+                <Video size={17} /> Xem đoạn trong video
+              </Link>
+            )}
           </div>
-        ) : (
-          <p className="muted mt-12 text-sm">Chạm thẻ hoặc nhấn Space để lật</p>
-        )}
+        </Face>
       </div>
-      <button
-        type="button"
-        className="btn-ghost absolute right-4 top-4 !min-h-10 !px-3"
-        aria-label={`Nghe cách phát âm từ ${card.word}`}
-        onClick={onSpeak}
-      >
-        <Volume2 size={18} />
-      </button>
     </section>
+  );
+}
+
+function Face({ hidden, stripe, className, children }: { hidden: boolean; stripe: string; className?: string; children: ReactNode }) {
+  return (
+    <div
+      inert={hidden}
+      className={cn('card backface-hidden relative flex min-h-80 flex-col overflow-hidden text-center shadow-lift [grid-area:1/1] sm:min-h-96', className)}
+    >
+      <div aria-hidden="true" className={cn('absolute inset-x-0 top-0 h-1.5', stripe)} />
+      {children}
+    </div>
   );
 }

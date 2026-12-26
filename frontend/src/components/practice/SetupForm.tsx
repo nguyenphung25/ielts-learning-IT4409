@@ -1,8 +1,11 @@
 import { useState, type FormEvent } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router';
+import { Check } from 'lucide-react';
 import { getTopics } from '../../api/practice.ts';
+import { cn } from '../../lib/cn.ts';
 import type { NotebookFilter, PracticeMode, SessionInput } from '../../types/practice.ts';
+import { Emoji3D } from '../ui/Emoji3D.tsx';
 
 interface SetupFormProps {
   onStart: (input: SessionInput) => void;
@@ -10,13 +13,18 @@ interface SetupFormProps {
   error?: Error | null;
 }
 
-const modes: Array<{ value: PracticeMode; title: string; description: string }> = [
-  { value: 'choice', title: 'Trắc nghiệm nghĩa', description: 'Chọn nghĩa tiếng Việt phù hợp' },
-  { value: 'cloze', title: 'Điền từ vào câu', description: 'Tìm từ còn thiếu trong câu' },
-  { value: 'listen', title: 'Nghe & gõ', description: 'Nghe phát âm rồi nhập từ' },
-  { value: 'spelling', title: 'Gõ từ theo nghĩa (Chính tả)', description: 'Đọc nghĩa rồi viết đúng từ' },
-  { value: 'match', title: 'Ghép cặp Từ – Nghĩa', description: 'Nối từ với nghĩa càng nhanh càng tốt' },
+const modes: Array<{ value: PracticeMode; title: string; description: string; emoji: string; tone: string }> = [
+  { value: 'choice', title: 'Trắc nghiệm nghĩa', description: 'Chọn nghĩa tiếng Việt phù hợp', emoji: '🎯', tone: 'from-brand-100 dark:from-brand-500/25' },
+  { value: 'cloze', title: 'Điền từ vào câu', description: 'Tìm từ còn thiếu trong câu', emoji: '🧩', tone: 'from-amber-100 dark:from-amber-500/25' },
+  { value: 'listen', title: 'Nghe & gõ', description: 'Nghe phát âm rồi nhập từ', emoji: '🎧', tone: 'from-sky-100 dark:from-sky-500/25' },
+  { value: 'spelling', title: 'Gõ chính tả', description: 'Đọc nghĩa rồi viết đúng từ', emoji: '✍️', tone: 'from-rose-100 dark:from-rose-500/25' },
+  { value: 'match', title: 'Ghép cặp Từ – Nghĩa', description: 'Nối từ với nghĩa càng nhanh càng tốt', emoji: '🃏', tone: 'from-emerald-100 dark:from-emerald-500/25' },
 ];
+
+const sources = [
+  { value: 'notebook', title: 'Sổ từ của tôi', description: 'Từ vựng bạn đã lưu', emoji: '📒' },
+  { value: 'topic', title: 'Bộ từ chủ đề', description: 'Từ vựng theo chủ điểm IELTS', emoji: '📚' },
+] as const;
 
 const filters: Array<{ value: NotebookFilter; title: string }> = [
   { value: 'all', title: 'Tất cả' },
@@ -24,6 +32,21 @@ const filters: Array<{ value: NotebookFilter; title: string }> = [
   { value: 'hard', title: 'Hay quên' },
   { value: 'new', title: 'Từ mới' },
 ];
+
+const pill = (active: boolean) =>
+  cn(
+    'rounded-xl px-3.5 py-2 font-display text-sm font-extrabold transition active:scale-95',
+    active ? 'bg-brand text-white' : 'bg-surface-2 text-ink hover:bg-surface-3',
+  );
+
+function Step({ number, children }: { number: number; children: string }) {
+  return (
+    <legend className="float-left flex w-full items-center gap-2 font-display text-lg font-extrabold">
+      <span className="grid size-7 place-items-center rounded-full bg-brand text-sm text-white">{number}</span>
+      {children}
+    </legend>
+  );
+}
 
 export default function SetupForm({ onStart, pending, error }: SetupFormProps) {
   const [searchParams] = useSearchParams();
@@ -53,119 +76,119 @@ export default function SetupForm({ onStart, pending, error }: SetupFormProps) {
   }
 
   return (
-    <form className="card space-y-6" onSubmit={submit}>
+    <form className="space-y-6" onSubmit={submit}>
       <fieldset className="space-y-3">
-        <legend className="text-sm font-extrabold">1. Chọn nguồn từ vựng</legend>
-        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-          <label className="flex cursor-pointer items-center gap-3 rounded-xl border border-slate-200 p-4 has-checked:border-brand-400 has-checked:bg-brand-50 dark:border-slate-700 dark:has-checked:bg-brand-950">
-            <input
-              type="radio"
-              name="source"
-              value="notebook"
-              checked={source === 'notebook'}
-              onChange={() => setSource('notebook')}
-            />
-            <span><b className="block text-sm">Sổ từ của tôi</b><small className="muted">Từ vựng bạn đã lưu</small></span>
-          </label>
-          <label className="flex cursor-pointer items-center gap-3 rounded-xl border border-slate-200 p-4 has-checked:border-brand-400 has-checked:bg-brand-50 dark:border-slate-700 dark:has-checked:bg-brand-950">
-            <input
-              type="radio"
-              name="source"
-              value="topic"
-              checked={source === 'topic'}
-              onChange={() => setSource('topic')}
-            />
-            <span><b className="block text-sm">Bộ từ chủ đề</b><small className="muted">Từ vựng theo chủ điểm IELTS</small></span>
-          </label>
-        </div>
-        {source === 'notebook' && (
-          <div className="flex flex-wrap gap-2" role="group" aria-label="Lọc từ trong sổ">
-            {filters.map((item) => (
+        <Step number={1}>Chọn dạng bài</Step>
+        <div className="stagger clear-both grid grid-cols-1 gap-3 pt-1 sm:grid-cols-2 lg:grid-cols-3">
+          {modes.map((item) => {
+            const active = mode === item.value;
+            return (
               <button
                 key={item.value}
                 type="button"
-                aria-pressed={filter === item.value}
-                onClick={() => setFilter(item.value)}
-                className={`rounded-full border px-4 py-1.5 text-sm font-bold ${
-                  filter === item.value
-                    ? 'border-brand-400 bg-brand-50 text-brand-700 dark:bg-brand-950 dark:text-brand-300'
-                    : 'border-slate-200 hover:border-brand-300 dark:border-slate-700'
-                }`}
+                aria-pressed={active}
+                onClick={() => setMode(item.value)}
+                className={cn(
+                  'card card-hover group relative overflow-hidden bg-linear-to-br to-surface to-70% text-left',
+                  item.tone,
+                  active && 'ring-2 ring-brand-500',
+                )}
               >
+                <Emoji3D emoji={item.emoji} size={64} className="transition-transform duration-300 group-hover:-rotate-6 group-hover:scale-110" />
+                <span className="mt-3 block font-display text-lg font-extrabold">{item.title}</span>
+                <span className="muted block text-sm">{item.description}</span>
+                {active && (
+                  <span className="absolute right-3 top-3 grid size-7 animate-pop place-items-center rounded-full bg-brand text-white">
+                    <Check size={16} strokeWidth={3} />
+                  </span>
+                )}
+              </button>
+            );
+          })}
+        </div>
+      </fieldset>
+
+      <div className="card space-y-5">
+        <fieldset className="space-y-3">
+          <Step number={2}>Chọn nguồn từ vựng</Step>
+          <div className="clear-both grid grid-cols-1 gap-3 pt-1 sm:grid-cols-2">
+            {sources.map((item) => (
+              <label
+                key={item.value}
+                className="flex cursor-pointer items-center gap-3 rounded-2xl border-2 border-line p-3 transition-colors hover:border-brand-300 has-checked:border-brand-500 has-checked:bg-brand-50 has-focus-visible:outline-2 has-focus-visible:outline-brand-500 dark:has-checked:bg-brand-950"
+              >
+                <input
+                  className="sr-only"
+                  type="radio"
+                  name="source"
+                  value={item.value}
+                  checked={source === item.value}
+                  onChange={() => setSource(item.value)}
+                />
+                <Emoji3D emoji={item.emoji} size={44} />
+                <span>
+                  <b className="block font-display">{item.title}</b>
+                  <small className="muted">{item.description}</small>
+                </span>
+              </label>
+            ))}
+          </div>
+        </fieldset>
+
+        {source === 'notebook' ? (
+          <div className="flex flex-wrap gap-2" role="group" aria-label="Lọc từ trong sổ">
+            {filters.map((item) => (
+              <button key={item.value} type="button" aria-pressed={filter === item.value} onClick={() => setFilter(item.value)} className={pill(filter === item.value)}>
                 {item.title}
               </button>
             ))}
           </div>
-        )}
-      </fieldset>
-
-      {source === 'topic' && (
-        <label className="block space-y-2">
-          <span className="text-sm font-bold">Chủ đề</span>
-          {topics.isPending ? (
-            <span className="muted block text-sm">Đang tải chủ đề…</span>
-          ) : topics.isError ? (
-            <span className="error block text-sm" role="alert">{topics.error.message}</span>
-          ) : (
-            <select
-              className="input"
-              value={topicSlug}
-              onChange={(event) => setTopicSlug(event.target.value)}
-              required
-            >
-              <option value="">Chọn một chủ đề</option>
-              {topics.data.map((topic) => (
-                <option key={topic.slug} value={topic.slug}>{topic.nameVi || topic.name}</option>
-              ))}
-            </select>
-          )}
-        </label>
-      )}
-
-      <fieldset className="space-y-3 border-t border-slate-200 pt-5 dark:border-slate-700">
-        <legend className="text-sm font-extrabold">2. Chọn dạng bài</legend>
-        <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
-          {modes.map((item) => (
-            <button
-              key={item.value}
-              type="button"
-              aria-pressed={mode === item.value}
-              onClick={() => setMode(item.value)}
-              className={`min-h-24 rounded-xl border p-3 text-left transition-colors ${
-                mode === item.value
-                  ? 'border-brand-400 bg-brand-50 dark:bg-brand-950'
-                  : 'border-slate-200 hover:border-brand-300 dark:border-slate-700'
-              }`}
-            >
-              <b className="block text-sm">{item.title}</b>
-              <small className="muted mt-1 block">{item.description}</small>
-            </button>
-          ))}
-        </div>
-      </fieldset>
-
-      <div className="flex flex-col gap-3 border-t border-slate-200 pt-5 sm:flex-row sm:items-end sm:justify-between dark:border-slate-700">
-        <label className="block space-y-2 sm:w-36">
-          <span className="text-sm font-bold">{isMatch ? 'Số cặp' : 'Số câu'}</span>
-          <select
-            className="input"
-            value={isMatch ? pairs : count}
-            onChange={(event) => (isMatch ? setPairs : setCount)(Number(event.target.value))}
-          >
-            {(isMatch ? [4, 5, 6, 7, 8] : [5, 10, 15, 20, 30]).map((value) => (
-              <option key={value} value={value}>{value} {isMatch ? 'cặp' : 'câu'}</option>
+        ) : topics.isPending ? (
+          <p className="muted text-sm">Đang tải chủ đề…</p>
+        ) : topics.isError ? (
+          <p className="error text-sm" role="alert">{topics.error.message}</p>
+        ) : (
+          <div className="scrollbar-thin grid max-h-64 grid-cols-1 gap-2 overflow-y-auto p-1 sm:grid-cols-2 lg:grid-cols-3" role="group" aria-label="Chủ đề">
+            {topics.data.map((topic) => (
+              <button
+                key={topic.slug}
+                type="button"
+                aria-pressed={topicSlug === topic.slug}
+                onClick={() => setTopicSlug(topic.slug)}
+                className={cn(
+                  'flex items-center gap-2 rounded-xl border-2 p-2.5 text-left text-sm font-bold transition-colors',
+                  topicSlug === topic.slug ? 'border-brand-500 bg-brand-50 dark:bg-brand-950' : 'border-line hover:border-brand-300',
+                )}
+              >
+                <Emoji3D emoji={topic.icon} size={28} />
+                <span className="min-w-0 flex-1">{topic.nameVi || topic.name}</span>
+                <span className="muted text-xs">{topic.wordCount}</span>
+              </button>
             ))}
-          </select>
-        </label>
-        <button
-          type="submit"
-          className="btn-primary"
-          disabled={pending || (source === 'topic' && (!topicSlug || topics.isError || topics.isPending))}
-        >
-          {pending ? 'Đang tạo bài…' : 'Bắt đầu luyện tập'} <span aria-hidden="true">→</span>
-        </button>
+          </div>
+        )}
+
+        <div className="flex flex-col gap-4 border-t border-line pt-5 sm:flex-row sm:items-end sm:justify-between">
+          <div className="space-y-2">
+            <span className="block text-sm font-bold">{isMatch ? 'Số cặp' : 'Số câu'}</span>
+            <div className="flex flex-wrap gap-2" role="group" aria-label={isMatch ? 'Số cặp' : 'Số câu'}>
+              {(isMatch ? [4, 5, 6, 7, 8] : [5, 10, 15, 20, 30]).map((value) => {
+                const active = value === (isMatch ? pairs : count);
+                return (
+                  <button key={value} type="button" aria-pressed={active} onClick={() => (isMatch ? setPairs : setCount)(value)} className={cn(pill(active), 'min-w-11')}>
+                    {value}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+          <button type="submit" className="btn-primary !min-h-12 !px-8 !text-base" disabled={pending || (source === 'topic' && (!topicSlug || topics.isError || topics.isPending))}>
+            {pending ? 'Đang tạo bài…' : 'Bắt đầu luyện tập'} <span aria-hidden="true">→</span>
+          </button>
+        </div>
+        {source === 'topic' && !topicSlug && <p className="muted text-sm">Chọn một chủ đề để bắt đầu.</p>}
+        {error && <p className="error" role="alert">{error.message}</p>}
       </div>
-      {error && <p className="error" role="alert">{error.message}</p>}
     </form>
   );
 }

@@ -1,14 +1,18 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Check, RotateCcw, Undo2 } from 'lucide-react';
+import { Check, Undo2 } from 'lucide-react';
+import { toast } from 'sonner';
 import { getDue, getHardWords, rate, undoReview } from '../api/review.ts';
 import { updateWord } from '../api/words.ts';
 import Flashcard from '../components/review/Flashcard.tsx';
 import RatingButtons from '../components/review/RatingButtons.tsx';
+import { Celebration } from '../components/ui/Celebration.tsx';
 import Empty from '../components/ui/Empty.tsx';
 import ErrorBox from '../components/ui/ErrorBox.tsx';
 import Spinner from '../components/ui/Spinner.tsx';
+import { Term } from '../components/ui/Term.tsx';
+import { cn } from '../lib/cn.ts';
 import { speak } from '../lib/speak.ts';
 import type { ReviewCard } from '../types/review.ts';
 
@@ -24,16 +28,24 @@ export default function Review() {
 
   return (
     <div className="mx-auto max-w-3xl space-y-4">
-      <div className="grid grid-cols-2 gap-1 rounded-xl bg-surface-2 p-1" role="group" aria-label="Chế độ ôn tập">
+      <header>
+        <p className="muted text-xs font-extrabold tracking-widest">GHI NHỚ LÂU HƠN</p>
+        <h1 className="mt-1 text-2xl font-black sm:text-3xl">Ôn tập từ vựng</h1>
+        <p className="muted mt-1 text-sm">
+          Lịch ôn được tính bằng <Term k="fsrs">FSRS</Term> — chấm thật lòng để lịch ôn chính xác nhất.
+        </p>
+      </header>
+      <div className="grid grid-cols-2 gap-1 rounded-2xl bg-surface-2 p-1" role="group" aria-label="Chế độ ôn tập">
         {tabs.map((tab) => (
           <button
             key={tab.value}
             type="button"
             aria-pressed={mode === tab.value}
             onClick={() => setMode(tab.value)}
-            className={`rounded-lg px-3 py-2 text-sm font-bold ${
-              mode === tab.value ? 'bg-surface text-brand-700 shadow-soft dark:text-brand-300' : 'muted'
-            }`}
+            className={cn(
+              'rounded-xl px-3 py-2 font-display text-sm font-extrabold transition-all',
+              mode === tab.value ? 'bg-surface text-brand-700 shadow-soft dark:text-brand-300' : 'muted hover:text-ink',
+            )}
           >
             {tab.title}
           </button>
@@ -85,6 +97,7 @@ function ReviewSession({ mode }: { mode: ReviewMode }) {
       setHistory((current) => current.filter((entry) => entry.wordId !== word.id));
       setQueue((current) => current?.slice(1) ?? []);
       setFlipped(false);
+      toast.success('Đã đánh dấu thuộc từ');
       void queryClient.invalidateQueries({ queryKey: ['home'] });
     },
   });
@@ -101,6 +114,7 @@ function ReviewSession({ mode }: { mode: ReviewMode }) {
         xp: Math.max(0, current.xp - (last?.xp ?? 0)),
       }));
       grade.reset();
+      toast.success('Đã hoàn tác lượt chấm');
       void queryClient.invalidateQueries({ queryKey: ['home'] });
     },
   });
@@ -116,8 +130,10 @@ function ReviewSession({ mode }: { mode: ReviewMode }) {
         if (canUndo) undo.mutate();
         return;
       }
-      if (!card || target?.tagName === 'BUTTON') return;
+      if (!card) return;
       if (event.key === ' ') {
+        // Space trên nút hoặc liên kết đang được focus thuộc về phần tử đó, không lật thẻ
+        if (target?.tagName === 'BUTTON' || target?.tagName === 'A') return;
         event.preventDefault();
         setFlipped((value) => !value);
       } else if (flipped && ['1', '2', '3', '4'].includes(event.key)) {
@@ -144,16 +160,16 @@ function ReviewSession({ mode }: { mode: ReviewMode }) {
 
   if (!card) {
     return completed.attempts ? (
-      <Empty
-        title={mode === 'due' ? 'Xong phiên ôn hôm nay!' : 'Đã ôn xong các từ hay quên!'}
-        hint={`Đã ôn ${completed.attempts} lượt · +${completed.xp} XP`}
-        action={(
-          <>
-            <Link className="btn-primary" to="/practice">Luyện tập thêm</Link>
-            {undoControls}
-          </>
-        )}
-      />
+      <div className="card">
+        <Celebration
+          emoji="🎉"
+          title={mode === 'due' ? 'Xong phiên ôn hôm nay!' : 'Đã ôn xong các từ hay quên!'}
+          description={`Đã ôn ${completed.attempts} lượt · +${completed.xp} XP`}
+        >
+          <Link className="btn-primary" to="/practice">Luyện tập thêm</Link>
+          {undoControls}
+        </Celebration>
+      </div>
     ) : mode === 'hard' ? (
       <Empty title="Chưa có từ hay quên" hint="Từ bạn quên từ 2 lần trở lên sẽ xuất hiện ở đây" />
     ) : (
@@ -165,49 +181,51 @@ function ReviewSession({ mode }: { mode: ReviewMode }) {
     );
   }
 
+  const progress = (completed.attempts / (completed.attempts + queue.length)) * 100;
+
   return (
     <div className="space-y-4">
-      <header className="flex items-center justify-between gap-3">
-        <div>
-          <p className="muted text-xs font-extrabold tracking-widest">GHI NHỚ LÂU HƠN</p>
-          <h1 className="mt-1 text-2xl font-black sm:text-3xl">Ôn tập từ vựng</h1>
+      <div>
+        <div className="muted mb-2 flex justify-between text-sm font-bold">
+          <span>Đã ôn {completed.attempts} lượt</span>
+          <span>Còn {queue.length} lượt</span>
         </div>
-        <span className="rounded-full bg-brand-100 px-3 py-2 text-sm font-bold text-brand-700 dark:bg-brand-950 dark:text-brand-300">
-          Còn {queue.length} lượt
-        </span>
-      </header>
-
-      <div className="h-1.5 overflow-hidden rounded-full bg-surface-2">
         <div
-          className="h-full rounded-full bg-brand transition-all"
-          style={{ width: `${Math.min(100, (completed.attempts / (completed.attempts + queue.length)) * 100)}%` }}
-        />
+          className="h-3 overflow-hidden rounded-full bg-surface-3"
+          role="progressbar"
+          aria-label="Tiến độ phiên ôn"
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={Math.round(progress)}
+        >
+          <div className="shine h-full rounded-full bg-brand transition-all duration-500" style={{ width: `${progress}%` }} />
+        </div>
       </div>
 
-      {card.lapses > 0 && (
-        <p className="text-center">
-          <span className="rounded-full bg-red-100 px-3 py-1 text-xs font-bold text-red-700 dark:bg-red-950 dark:text-red-300">
-            Đã quên {card.lapses} lần
-          </span>
-        </p>
-      )}
-
+      {/* key theo lượt: thẻ mới hiện ngay mặt trước, không xoay ngược làm lộ đáp án */}
       <Flashcard
+        key={`${card.id}-${completed.attempts}`}
         card={card}
         flipped={flipped}
         onFlip={() => setFlipped((value) => !value)}
         onSpeak={() => speak(card.word, card.audio)}
       />
 
-      {flipped && (
-        <>
-          <p className="muted text-center text-sm font-bold">Lần sau bạn muốn ôn lại khi nào?</p>
+      {flipped ? (
+        <div className="animate-fade-in space-y-3">
+          <p className="muted flex items-center justify-center gap-1.5 text-center text-sm font-bold">
+            Lần sau bạn muốn ôn lại khi nào? <Term k="ratings" icon />
+          </p>
           <RatingButtons
             card={card}
             disabled={busy}
             onRate={(rating) => grade.mutate(rating)}
           />
-        </>
+        </div>
+      ) : (
+        <button type="button" className="btn-primary mx-auto flex w-full max-w-2xl" onClick={() => setFlipped(true)}>
+          Hiện đáp án
+        </button>
       )}
 
       {(grade.error || known.error) && (
@@ -234,13 +252,7 @@ function ReviewSession({ mode }: { mode: ReviewMode }) {
         <Check size={17} /> Tôi đã thuộc từ này, bỏ khỏi lịch ôn
       </button>
       {undoControls}
-      <button
-        type="button"
-        className="muted mx-auto flex items-center gap-1 text-xs"
-        onClick={() => setFlipped(false)}
-      >
-        <RotateCcw size={13} /> Phím tắt: Space để lật · 1–4 để chấm điểm · Z để hoàn tác
-      </button>
+      <p className="muted text-center text-xs">Phím tắt: Space để lật · 1–4 để chấm điểm · Z để hoàn tác</p>
     </div>
   );
 }

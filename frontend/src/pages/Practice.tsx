@@ -5,6 +5,8 @@ import MatchBoard from '../components/practice/MatchBoard.tsx';
 import QuestionView from '../components/practice/QuestionView.tsx';
 import ResultScreen from '../components/practice/ResultScreen.tsx';
 import SetupForm from '../components/practice/SetupForm.tsx';
+import { Emoji3D } from '../components/ui/Emoji3D.tsx';
+import { Term } from '../components/ui/Term.tsx';
 import type { PracticeMode, Question, SessionInput } from '../types/practice.ts';
 
 interface ResultInput {
@@ -130,7 +132,6 @@ export default function Practice() {
           <MatchBoard key={questions.map((question) => question.key).join('|')} questions={questions} onFinish={onMatched} />
         ) : questions[index] && (
           <QuestionView
-            key={questions[index].key}
             question={questions[index]}
             index={index}
             total={questions.length}
@@ -142,12 +143,16 @@ export default function Practice() {
   }
 
   return (
-    <div className="mx-auto max-w-4xl space-y-5">
-      <header>
-        <p className="muted text-xs font-extrabold tracking-widest">HỌC QUA THỰC HÀNH</p>
+    <div className="mx-auto max-w-5xl space-y-6">
+      <header className="bg-hero relative overflow-hidden rounded-3xl p-6 text-white shadow-glow [--hero-glow:var(--color-amber-400)] sm:p-8">
+        <p className="text-xs font-extrabold tracking-widest text-white/80">HỌC QUA THỰC HÀNH</p>
         <h1 className="mt-1 text-2xl font-black sm:text-3xl">Luyện tập từ vựng</h1>
-        <p className="muted mt-1">Chọn nguồn từ và cách luyện phù hợp với bạn.</p>
+        <p className="mt-1 max-w-xl pr-20 text-sm text-white/90">Chọn dạng bài và nguồn từ phù hợp với bạn.</p>
+        <Emoji3D emoji="🎯" size={72} className="absolute bottom-4 right-5 animate-float" />
       </header>
+      <p className="muted text-sm">
+        Tự nhớ lại câu trả lời (<Term k="active-recall">active recall</Term>) giúp từ vựng ở lại lâu hơn là chỉ đọc lại.
+      </p>
       <SetupForm onStart={(input) => start.mutate(input)} pending={start.isPending} error={start.error} />
     </div>
   );

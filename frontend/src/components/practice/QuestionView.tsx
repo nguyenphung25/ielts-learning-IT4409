@@ -12,20 +12,31 @@ interface Props {
 }
 
 export default function QuestionView({ question, index, total, onAnswered }: Props) {
+  const progress = Math.round(((index + 1) / total) * 100);
+
   return (
     <div className="mx-auto max-w-3xl space-y-4">
       <div>
         <div className="muted mb-2 flex justify-between text-sm font-bold">
-          <span>Câu {index + 1} / {total}</span><span>{Math.round(((index + 1) / total) * 100)}%</span>
+          <span>Câu {index + 1} / {total}</span><span>{progress}%</span>
         </div>
-        <div className="h-1.5 overflow-hidden rounded-full bg-slate-200 dark:bg-slate-800">
-          <div className="h-full rounded-full bg-brand-600" style={{ width: `${((index + 1) / total) * 100}%` }} />
+        <div
+          className="h-3 overflow-hidden rounded-full bg-surface-3"
+          role="progressbar"
+          aria-label="Tiến độ bài luyện"
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={progress}
+        >
+          <div className="shine h-full rounded-full bg-brand transition-all duration-500" style={{ width: `${progress}%` }} />
         </div>
       </div>
-      {question.mode === 'choice' && <ChoiceQuestion question={question} onAnswered={onAnswered} />}
-      {question.mode === 'cloze' && <ClozeQuestion question={question} onAnswered={onAnswered} />}
-      {question.mode === 'listen' && <ListenQuestion question={question} onAnswered={onAnswered} />}
-      {question.mode === 'spelling' && <SpellingQuestion question={question} onAnswered={onAnswered} />}
+      <div key={question.key} className="animate-slide-up">
+        {question.mode === 'choice' && <ChoiceQuestion question={question} onAnswered={onAnswered} />}
+        {question.mode === 'cloze' && <ClozeQuestion question={question} onAnswered={onAnswered} />}
+        {question.mode === 'listen' && <ListenQuestion question={question} onAnswered={onAnswered} />}
+        {question.mode === 'spelling' && <SpellingQuestion question={question} onAnswered={onAnswered} />}
+      </div>
     </div>
   );
 }

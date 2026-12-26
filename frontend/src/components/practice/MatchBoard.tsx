@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
+import { Timer } from 'lucide-react';
+import { cn } from '../../lib/cn.ts';
 import type { Question } from '../../types/practice.ts';
 
 interface Props {
@@ -72,13 +74,6 @@ export default function MatchBoard({ questions, onFinish }: Props) {
     const isMatched = matched.includes(question.key);
     const isWrong = wrongPick[side] === question.key;
     const isPicked = pick[side] === question.key;
-    const style = isMatched
-      ? 'border-green-400 bg-green-50 text-green-700 opacity-60 dark:bg-green-950 dark:text-green-300'
-      : isWrong
-        ? 'match-shake border-red-400 bg-red-50 dark:bg-red-950'
-        : isPicked
-          ? 'border-brand-500 bg-brand-50 dark:bg-brand-950'
-          : 'border-slate-200 hover:border-brand-400 dark:border-slate-700';
     return (
       <button
         key={question.key}
@@ -86,7 +81,14 @@ export default function MatchBoard({ questions, onFinish }: Props) {
         aria-pressed={isPicked}
         disabled={isMatched}
         onClick={() => choose(side, question.key)}
-        className={`min-h-16 break-words rounded-xl border px-3 py-2 text-sm font-bold transition-colors sm:text-base ${style}`}
+        className={cn(
+          'press min-h-16 wrap-anywhere rounded-2xl border-2 px-3 py-2 text-sm font-bold sm:text-base',
+          side === 'left' && 'font-display font-extrabold',
+          isMatched && 'animate-pop border-emerald-400 bg-emerald-50 text-emerald-700 opacity-60 [--edge:var(--color-emerald-400)] dark:bg-emerald-950 dark:text-emerald-300',
+          isWrong && 'animate-shake border-rose-500 bg-rose-50 text-rose-700 [--edge:var(--color-rose-500)] dark:bg-rose-950 dark:text-rose-200',
+          isPicked && 'border-brand-500 bg-brand-50 text-brand-700 [--edge:var(--color-brand-500)] dark:bg-brand-950 dark:text-brand-200',
+          !isMatched && !isWrong && !isPicked && 'border-line bg-surface hover:border-brand-400',
+        )}
       >
         {side === 'left' ? question.prompt : question.hint}
       </button>
@@ -97,19 +99,22 @@ export default function MatchBoard({ questions, onFinish }: Props) {
 
   return (
     <section className="card mx-auto max-w-3xl space-y-4">
-      <style>{`
-        @keyframes match-shake { 25% { transform: translateX(-6px); } 75% { transform: translateX(6px); } }
-        @media (prefers-reduced-motion: no-preference) { .match-shake { animation: match-shake .2s linear 3; } }
-      `}</style>
       <p className="muted text-xs font-extrabold tracking-widest">GHÉP CẶP TỪ – NGHĨA</p>
-      <div className="muted flex flex-wrap justify-between gap-2 text-sm font-bold" aria-live="off">
-        <span>Đã ghép {matched.length}/{questions.length}</span>
-        <span>Sai {totalMistakes} lần</span>
-        <span>{seconds} giây</span>
+      <div className="flex flex-wrap items-center justify-between gap-2 text-sm font-bold">
+        <span className="inline-flex items-center gap-1.5 rounded-full bg-surface-2 px-3 py-1.5 tabular-nums">
+          <Timer size={16} className="text-brand-600" /> {seconds} giây
+        </span>
+        <span className="rounded-full bg-emerald-100 px-3 py-1.5 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300" role="status">
+          Đã ghép {matched.length}/{questions.length}
+        </span>
+        <span className="muted">Sai {totalMistakes} lần</span>
       </div>
-      <div className="grid grid-cols-2 gap-2 sm:gap-4">
-        <div className="flex flex-col gap-2">{questions.map((question) => tile('left', question))}</div>
-        <div className="flex flex-col gap-2">{meanings.map((question) => tile('right', question))}</div>
+      <div className="h-2 overflow-hidden rounded-full bg-surface-3">
+        <div className="shine h-full rounded-full bg-brand transition-all duration-500" style={{ width: `${(matched.length / questions.length) * 100}%` }} />
+      </div>
+      <div className="grid grid-cols-2 gap-2 pb-1 sm:gap-4">
+        <div className="flex flex-col gap-3">{questions.map((question) => tile('left', question))}</div>
+        <div className="flex flex-col gap-3">{meanings.map((question) => tile('right', question))}</div>
       </div>
     </section>
   );

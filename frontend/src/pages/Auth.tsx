@@ -1,10 +1,16 @@
 import { useCallback, useId, useState, useSyncExternalStore, type FormEvent } from 'react';
-import { Link } from 'react-router';
-import { BookMarked, Eye, EyeOff, Languages, Layers, Mic, Shapes } from 'lucide-react';
+import { Link, useNavigate, useSearchParams } from 'react-router';
+import { useQuery } from '@tanstack/react-query';
+import { BookMarked, Eye, EyeOff, Languages, Layers, Mic, Shapes, ShieldCheck } from 'lucide-react';
 import { toast } from 'sonner';
 import { Scene3D } from '../components/three/Scene3D.tsx';
 import { useLogin } from '../hooks/useAuth.ts';
+import { api } from '../lib/api.ts';
 import { cn } from '../lib/cn.ts';
+
+function safeNext(next: string | null) {
+  return next && next.startsWith('/') && !next.startsWith('//') && !next.startsWith('/login') && !next.startsWith('/register') ? next : '/';
+}
 
 const FEATURES = [
   { icon: Mic, text: 'Nói đuổi (shadowing) & chép chính tả với video YouTube' },
@@ -62,16 +68,27 @@ function PasswordInput({ id, value, onChange, autoComplete, placeholder, minLeng
 }
 
 export default function Auth({ register = false }: { register?: boolean }) {
+  const [params] = useSearchParams();
+  const navigate = useNavigate();
   const login = useLogin(register ? 'register' : 'login');
+  const status = useQuery({
+    queryKey: ['auth-status'],
+    queryFn: () => api.get<{ hasUsers: boolean; registrationOpen: boolean }>('/auth/status'),
+    staleTime: 30_000,
+  });
   const id = useId();
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [confirm, setConfirm] = useState('');
+  const [remember, setRemember] = useState(true);
   const [mismatch, setMismatch] = useState(false);
   // Chỉ dựng một cảnh 3D: khung trái (màn hình rộng) hoặc bản gọn trên form (màn hình hẹp)
   const wide = useMediaQuery('(min-width: 1024px)');
   const score = strength(password);
+  const next = safeNext(params.get('next'));
+  const closed = register && status.data && !status.data.registrationOpen;
+  const forAdmin = !register && next.startsWith('/admin');
   const title = register ? 'Tạo tài khoản' : 'Đăng nhập';
   const error = mismatch ? 'Mật khẩu nhập lại không khớp.' : login.error?.message;
 
@@ -81,8 +98,11 @@ export default function Auth({ register = false }: { register?: boolean }) {
     setMismatch(bad);
     if (bad) return;
     // mutateAsync: đăng nhập xong trang này bị gỡ ngay, callback của mutate() sẽ không chạy
-    login.mutateAsync(register ? { name, email, password } : { email, password }).then(
-      ({ user }) => toast.success(register ? `Chào mừng ${user.name} 🎉` : `Chào mừng trở lại, ${user.name}!`),
+    login.mutateAsync(register ? { name, email, password, remember } : { email, password, remember }).then(
+      ({ user }) => {
+        toast.success(register ? `Chào mừng ${user.name} 🎉` : `Chào mừng trở lại, ${user.name}!`);
+        navigate(next, { replace: true });
+      },
       () => {}, // lỗi hiển thị qua login.error
     );
   }
@@ -126,6 +146,18 @@ export default function Auth({ register = false }: { register?: boolean }) {
             {register ? 'Bắt đầu lưu sổ từ, chuỗi ngày học và tiến độ của riêng bạn.' : 'Tiếp tục hành trình học tiếng Anh của bạn.'}
           </p>
 
+          {forAdmin && (
+            <p className="mt-4 flex items-center gap-2 rounded-2xl border border-brand-200 bg-brand-50 px-4 py-3 text-sm font-medium text-brand-800 dark:border-brand-800 dark:bg-brand-500/10 dark:text-brand-200">
+              <ShieldCheck className="size-4 shrink-0" />
+              Đăng nhập bằng tài khoản quản trị để truy cập trang Quản trị (/admin).
+            </p>
+          )}
+          {closed && (
+            <p className="mt-4 rounded-2xl bg-amber-50 p-4 text-sm text-amber-800 dark:bg-amber-500/10 dark:text-amber-200">
+              Máy chủ này đang tắt đăng ký tài khoản mới. Hãy đăng nhập bằng tài khoản có sẵn.
+            </p>
+          )}
+
           <form onSubmit={submit} className="mt-6 space-y-4">
             {register && (
               <div className="space-y-1.5">
@@ -162,12 +194,17 @@ export default function Auth({ register = false }: { register?: boolean }) {
                 <PasswordInput id={`${id}confirm`} value={confirm} onChange={setConfirm} autoComplete="new-password" />
               </div>
             )}
+            <label className="flex cursor-pointer items-center gap-2.5 text-sm text-muted select-none">
+              <input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)}
+                className="size-4 rounded accent-brand-600" />
+              Ghi nhớ đăng nhập trên máy này (30 ngày)
+            </label>
             {error && (
               <p role="alert" className="rounded-xl bg-rose-50 px-3.5 py-2.5 text-sm font-medium text-rose-700 dark:bg-rose-500/10 dark:text-rose-300">
                 {error}
               </p>
             )}
-            <button type="submit" className="btn-primary h-12 w-full px-6 text-base" disabled={login.isPending}>
+            <button type="submit" className="btn-primary h-12 w-full px-6 text-base" disabled={login.isPending || Boolean(closed)}>
               {login.isPending && <span className="size-4 animate-spin rounded-full border-2 border-white/40 border-t-white" />}
               {title}
             </button>

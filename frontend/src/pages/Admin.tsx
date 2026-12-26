@@ -1,8 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { Link, useNavigate } from 'react-router';
+import { LogOut, ShieldAlert } from 'lucide-react';
 import { toast } from 'sonner';
 import { api } from '../lib/api.ts';
 import type { User } from '../types/auth.ts';
-import { useAuth } from '../hooks/useAuth.ts';
+import { useAuth, useLogout } from '../hooks/useAuth.ts';
 import { Emoji3D } from '../components/ui/Emoji3D.tsx';
 import ErrorBox from '../components/ui/ErrorBox.tsx';
 import Spinner from '../components/ui/Spinner.tsx';
@@ -13,9 +15,12 @@ interface Account extends User { word_count: number; created_at: string }
 
 export default function Admin() {
   const { user } = useAuth();
+  const logout = useLogout();
+  const navigate = useNavigate();
+  const isAdmin = user?.role === 'admin';
   const client = useQueryClient();
-  const users = useQuery({ queryKey: ['users'], queryFn: () => api.get<Account[]>('/admin/users') });
-  const settings = useQuery({ queryKey: ['admin-settings'], queryFn: () => api.get<ServerSettings>('/admin/settings') });
+  const users = useQuery({ queryKey: ['users'], queryFn: () => api.get<Account[]>('/admin/users'), enabled: isAdmin });
+  const settings = useQuery({ queryKey: ['admin-settings'], queryFn: () => api.get<ServerSettings>('/admin/settings'), enabled: isAdmin });
   const changeRole = useMutation({
     mutationFn: (account: User) => api.patch(`/admin/users/${account.id}`, {
       role: account.role === 'admin' ? 'user' : 'admin',
@@ -32,6 +37,33 @@ export default function Admin() {
       client.setQueryData(['admin-settings'], data);
     },
   });
+
+  if (!isAdmin) {
+    return (
+      <div className="mx-auto max-w-lg py-10">
+        <div className="card space-y-4 p-6 text-center sm:p-8">
+          <div className="mx-auto flex size-14 items-center justify-center rounded-2xl bg-rose-100 text-rose-600 dark:bg-rose-500/15 dark:text-rose-300">
+            <ShieldAlert className="size-7" />
+          </div>
+          <h1 className="font-display text-2xl font-black text-ink">Chỉ dành cho quản trị viên</h1>
+          <p className="text-sm leading-relaxed text-muted">
+            Tài khoản <b>{user?.email}</b> đang ở quyền học viên nên không thể truy cập trang Quản trị (<code>/admin</code>).
+          </p>
+          <div className="flex flex-wrap justify-center gap-2.5 pt-2">
+            <Link to="/" className="btn-ghost">Về Trang chủ</Link>
+            <button
+              type="button"
+              className="btn-primary"
+              disabled={logout.isPending}
+              onClick={() => logout.mutate(undefined, { onSuccess: () => navigate('/login?next=%2Fadmin', { replace: true }) })}
+            >
+              <LogOut className="size-4" /> Đăng nhập tài khoản Admin
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   if (users.error) return <ErrorBox error={users.error} onRetry={users.refetch} />;
   if (settings.error) return <ErrorBox error={settings.error} onRetry={settings.refetch} />;

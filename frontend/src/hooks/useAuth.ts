@@ -22,7 +22,7 @@ export function useAuth() {
 export function useLogin(kind: 'login' | 'register') {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (body: Record<string, string>) => api.post<{ user: User }>(`/auth/${kind}`, body),
+    mutationFn: (body: Record<string, string | boolean>) => api.post<{ user: User }>(`/auth/${kind}`, body),
     onSuccess: (d) => {
       qc.removeQueries({ predicate: (query) => query.queryKey[0] !== 'me' });
       qc.setQueryData(['me'], d.user);

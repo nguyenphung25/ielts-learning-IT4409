@@ -4,15 +4,23 @@ import * as auth from '../services/auth.ts';
 
 export const authRouter = Router();
 
+authRouter.get('/status', (_req, res) => {
+  res.json(auth.authStatus());
+});
+
 authRouter.post('/register', async (req, res) => {
-  const user = await auth.register(auth.registerSchema.parse(req.body));
-  setSessionCookie(res, auth.createSession(user.id), auth.SESSION_MAX_AGE);
+  const input = auth.registerSchema.parse(req.body);
+  const remember = input.remember !== false;
+  const user = await auth.register(input);
+  setSessionCookie(res, auth.createSession(user.id, remember), remember ? auth.SESSION_MAX_AGE : undefined);
   res.status(201).json({ user });
 });
 
 authRouter.post('/login', async (req, res) => {
-  const user = await auth.login(auth.loginSchema.parse(req.body));
-  setSessionCookie(res, auth.createSession(user.id), auth.SESSION_MAX_AGE);
+  const input = auth.loginSchema.parse(req.body);
+  const remember = input.remember !== false;
+  const user = await auth.login(input);
+  setSessionCookie(res, auth.createSession(user.id, remember), remember ? auth.SESSION_MAX_AGE : undefined);
   res.json({ user });
 });
 

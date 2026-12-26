@@ -20,6 +20,11 @@ adminRouter.patch('/users/:id', (req, res) => {
   const id = z.coerce.number().int().positive().parse(req.params.id);
   const { role } = z.object({ role: z.enum(['admin', 'user']) }).parse(req.body);
   if (id === uid(res)) throw new HttpError(400, 'Không thể tự đổi quyền của mình');
+  if (role === 'user') {
+    const admins = get<{ n: number }>("SELECT COUNT(*) AS n FROM users WHERE role = 'admin'")!.n;
+    const target = get<{ role: string }>('SELECT role FROM users WHERE id = ?', id);
+    if (target?.role === 'admin' && admins <= 1) throw new HttpError(400, 'Cần giữ ít nhất một quản trị viên');
+  }
   const result = run('UPDATE users SET role = ? WHERE id = ?', role, id);
   if (!result.changes) throw new HttpError(404, 'Không tìm thấy tài khoản');
   res.json({ ok: true });

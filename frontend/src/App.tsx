@@ -1,5 +1,5 @@
 import { lazy, Suspense, type ComponentType } from 'react';
-import { Link, Navigate, Route, Routes } from 'react-router';
+import { Link, Navigate, Route, Routes, useLocation } from 'react-router';
 import AppShell from './components/layout/AppShell.tsx';
 import Empty from './components/ui/Empty.tsx';
 import ErrorBox from './components/ui/ErrorBox.tsx';
@@ -25,6 +25,12 @@ function feature(name: string, title: string) {
     action={<Link to="/" className="btn-ghost">Về Trang chủ</Link>} />;
 }
 
+function RedirectToLogin() {
+  const location = useLocation();
+  const next = location.pathname + location.search;
+  return <Navigate to={next === '/' ? '/login' : `/login?next=${encodeURIComponent(next)}`} replace />;
+}
+
 export default function App() {
   const { user, isLoading, error, retry } = useAuth();
   if (isLoading) return <Spinner full />;
@@ -32,8 +38,9 @@ export default function App() {
   if (!user) return (
     <Suspense fallback={<Spinner full />}>
       <Routes>
+        <Route path="/login" element={<Auth key="login" />} />
         <Route path="/register" element={<Auth key="register" register />} />
-        <Route path="*" element={<Auth key="login" />} />
+        <Route path="*" element={<RedirectToLogin />} />
       </Routes>
     </Suspense>
   );
@@ -63,7 +70,7 @@ export default function App() {
           <Route path="practice/upgrades" element={feature('Upgrades', 'Nâng band từ cơ bản')} />
           <Route path="placement" element={feature('Placement', 'Ước lượng vốn từ')} />
           <Route path="profile/:term" element={feature('WordProfile', 'Hồ sơ từ')} />
-          {user.role === 'admin' && <Route path="admin" element={<Admin />} />}
+          <Route path="admin" element={<Admin />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Route>
       </Routes>

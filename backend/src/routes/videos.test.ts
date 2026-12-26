@@ -19,6 +19,13 @@ const reg = await fetch(base + '/auth/register', {
 });
 const cookie = reg.headers.get('set-cookie')!.split(';')[0];
 
+const reg2 = await fetch(base + '/auth/register', {
+  method: 'POST',
+  headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify({ name: 'Other', email: 'other@example.org', password: 'hoc-ielts' }),
+});
+const other = reg2.headers.get('set-cookie')!.split(';')[0];
+
 function call(path: string, body?: object, method = body ? 'POST' : 'GET', as = cookie) {
   return fetch(base + path, {
     method,
@@ -26,6 +33,9 @@ function call(path: string, body?: object, method = body ? 'POST' : 'GET', as = 
     body: body && JSON.stringify(body),
   });
 }
+
+const ids = async (query = '', as = cookie) =>
+  (await (await call(`/videos/history${query}`, undefined, 'GET', as)).json()).items.map((x: { id: string }) => x.id);
 
 const ID = 'arj7oStGLkU';
 // Nạp sẵn video + phụ đề vào cache để không gọi YouTube khi chạy test
@@ -78,15 +88,6 @@ test('lịch sử xem: mới xem trước, có vị trí đang dừng', async ()
   assert.equal(items[0].id, ID);
   assert.equal(items[0].lastPosition, 180);
 });
-
-const reg2 = await fetch(base + '/auth/register', {
-  method: 'POST',
-  headers: { 'Content-Type': 'application/json' },
-  body: JSON.stringify({ name: 'Other', email: 'other@example.org', password: 'hoc-ielts' }),
-});
-const other = reg2.headers.get('set-cookie')!.split(';')[0];
-const ids = async (query = '', as = cookie) =>
-  (await (await call(`/videos/history${query}`, undefined, 'GET', as)).json()).items.map((x: { id: string }) => x.id);
 
 test('lưu video: không lọt vào lịch sử, không ảnh hưởng XP, riêng từng người', async () => {
   const NEW = 'dQw4w9WgXcQ';

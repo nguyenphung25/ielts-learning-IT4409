@@ -125,18 +125,33 @@ export default function WordPopover({
           <p className={`font-display font-black leading-snug ${isPhrase ? 'text-lg' : 'text-2xl'}`}>
             {isPhrase ? word.trim() : (d?.word ?? word)}
           </p>
-          {d?.ipa && <p className="font-ipa text-muted">{d.ipa}</p>}
         </div>
-        <button
-          type="button"
-          className="btn-ghost press size-9 shrink-0 p-0"
-          aria-label="Nghe phát âm"
-          onClick={() => speak(isPhrase ? word.trim() : (d?.word ?? word), isPhrase ? undefined : d?.audio)}
-        >
-          <Volume2 size={18} />
-        </button>
         <button type="button" className="btn-ghost size-9 shrink-0 p-0" aria-label="Đóng" onClick={onClose}>
           <X size={18} />
+        </button>
+      </div>
+
+      {/* Cách đọc: phiên âm IPA + nút phát âm giọng Anh (UK) & Mỹ (US) */}
+      <div className="mb-2.5 flex flex-wrap items-center gap-1.5">
+        <button
+          type="button"
+          className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-surface-2 px-2.5 text-xs font-bold text-ink transition-colors hover:bg-brand-100 hover:text-brand-700 dark:hover:bg-brand-900/50 dark:hover:text-brand-300"
+          aria-label="Nghe phát âm giọng Mỹ (US)"
+          onClick={() => speak(isPhrase ? word.trim() : (d?.word ?? word), isPhrase ? undefined : (d?.audioUs ?? d?.audio), 0.92, 'us')}
+        >
+          <Volume2 size={14} />
+          <span>US</span>
+          {(d?.ipaUs || d?.ipa) && <span className="font-ipa font-normal text-muted">{d.ipaUs || d.ipa}</span>}
+        </button>
+        <button
+          type="button"
+          className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-surface-2 px-2.5 text-xs font-bold text-ink transition-colors hover:bg-brand-100 hover:text-brand-700 dark:hover:bg-brand-900/50 dark:hover:text-brand-300"
+          aria-label="Nghe phát âm giọng Anh (UK)"
+          onClick={() => speak(isPhrase ? word.trim() : (d?.word ?? word), isPhrase ? undefined : d?.audioUk, 0.92, 'uk')}
+        >
+          <Volume2 size={14} />
+          <span>UK</span>
+          {d?.ipaUk && d.ipaUk !== (d.ipaUs || d.ipa) && <span className="font-ipa font-normal text-muted">{d.ipaUk}</span>}
         </button>
       </div>
 

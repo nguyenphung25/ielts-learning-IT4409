@@ -12,7 +12,11 @@ interface RawEntry {
 
 export interface DictData {
   ipa: string;
+  ipaUk?: string;
+  ipaUs?: string;
   audio: string;
+  audioUk?: string;
+  audioUs?: string;
   definitions: { pos: string; definition: string; example?: string }[];
 }
 
@@ -42,12 +46,14 @@ export function candidates(word: string): string[] {
 
 function normalize(entries: RawEntry[]): DictData {
   const phonetics = entries.flatMap((e) => e.phonetics ?? []);
-  const audio =
-    phonetics.find((p) => p.audio?.endsWith('-us.mp3'))?.audio ??
-    phonetics.find((p) => p.audio?.endsWith('-uk.mp3'))?.audio ??
-    phonetics.find((p) => p.audio)?.audio ??
-    '';
-  const ipa = entries.find((e) => e.phonetic)?.phonetic ?? phonetics.find((p) => p.text)?.text ?? '';
+  const audioUs = phonetics.find((p) => /-us\.mp3$/i.test(p.audio ?? ''))?.audio ?? '';
+  const audioUk = phonetics.find((p) => /-uk\.mp3$/i.test(p.audio ?? ''))?.audio ?? '';
+  const audio = audioUs || audioUk || phonetics.find((p) => p.audio)?.audio || '';
+
+  const ipaUs = phonetics.find((p) => /-us\.mp3$/i.test(p.audio ?? '') && p.text)?.text ?? '';
+  const ipaUk = phonetics.find((p) => /-uk\.mp3$/i.test(p.audio ?? '') && p.text)?.text ?? '';
+  const ipa = entries.find((e) => e.phonetic)?.phonetic ?? ipaUs ?? ipaUk ?? phonetics.find((p) => p.text)?.text ?? '';
+
   const definitions = entries
     .flatMap((e) => e.meanings ?? [])
     .flatMap((m) =>
@@ -59,7 +65,7 @@ function normalize(entries: RawEntry[]): DictData {
     )
     .slice(0, 5);
 
-  return { ipa, audio, definitions };
+  return { ipa, ipaUk: ipaUk || undefined, ipaUs: ipaUs || undefined, audio, audioUk: audioUk || undefined, audioUs: audioUs || undefined, definitions };
 }
 
 async function fetchDict(word: string): Promise<DictData | null> {
@@ -81,6 +87,84 @@ async function fetchDict(word: string): Promise<DictData | null> {
   return data;
 }
 
+const UK_ACCENT = /^(UK|RP|SSB|British|England|Received Pronunciation)$/i;
+const US_ACCENT = /^(US|GA|GenAm|General American|American|Canada|CA)$/i;
+
+function parseWiktionaryIpa(wikitext: string): { uk?: string; us?: string } | null {
+  const en = `\n${wikitext}`.split(/\n==(?!=)/).find((s) => s.startsWith('English=='));
+  if (!en) return null;
+  const cands: { pron: string; accents: string[] }[] = [];
+  for (const line of en.split('\n')) {
+    if (!line.startsWith('*')) continue;
+    const lineAccents = [
+      ...[...line.matchAll(/\{\{(?:a|accent)\|([^}]*)\}\}/g)].flatMap((m) => m[1].split('|')),
+      ...[...line.matchAll(/\{\{(?!IPA\|)[^}]*\|a=([^|}]+)/g)].flatMap((m) => m[1].split(',')),
+    ];
+    for (const m of line.matchAll(/\{\{IPA\|en\|([^}]*)\}\}/g)) {
+      const params = m[1].split('|').map((p) => p.trim());
+      const pron = params.find((p) => /^\/[^/]+\/$/.test(p));
+      if (!pron) continue;
+      const own = params.find((p) => /^a=/.test(p))?.slice(2);
+      cands.push({ pron, accents: (own ? own.split(',') : lineAccents).map((a) => a.trim()).filter(Boolean) });
+    }
+  }
+  if (!cands.length) return null;
+  const generic = cands.find((c) => !c.accents.length)?.pron;
+  const uk = cands.find((c) => c.accents.some((a) => UK_ACCENT.test(a)))?.pron ?? generic ?? cands[0].pron;
+  const us = cands.find((c) => c.accents.some((a) => US_ACCENT.test(a)))?.pron ?? generic ?? cands[0].pron;
+  return { uk, us };
+}
+
+/** Dự phòng IPA từ Wiktionary (CC BY-SA) cho những từ Free Dictionary API bỏ sót như "your", "doesn't", "sleepiness"… */
+async function fetchWiktionaryIpa(word: string): Promise<{ uk?: string; us?: string } | null> {
+  const key = word.toLowerCase().trim();
+  if (!key || key.length > 60 || /\s/.test(key)) return null;
+  const cacheKey = `wikt:${key}`;
+  const cached = get<{ data: string }>('SELECT data FROM dictionary_cache WHERE word = ?', cacheKey);
+  if (cached) return JSON.parse(cached.data) as { uk?: string; us?: string } | null;
+
+  try {
+    const url = `https://en.wiktionary.org/w/api.php?action=parse&format=json&formatversion=2&prop=wikitext&redirects=1&page=${encodeURIComponent(key)}`;
+    const res = await fetch(url, {
+      headers: { 'User-Agent': 'ielts-learn/1.0 (vocabulary study app)' },
+      signal: AbortSignal.timeout(6000),
+    });
+    if (!res.ok) return null;
+    const json = (await res.json()) as { parse?: { wikitext?: string } };
+    const parsed = json.parse?.wikitext ? parseWiktionaryIpa(json.parse.wikitext) : null;
+    run('INSERT OR REPLACE INTO dictionary_cache (word, data) VALUES (?, ?)', cacheKey, JSON.stringify(parsed));
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+const WEAK_IPA: Record<string, { uk: string; us: string }> = {
+  a: { uk: 'ə', us: 'ə' },
+  an: { uk: 'ən', us: 'ən' },
+  the: { uk: 'ðə', us: 'ðə' },
+  of: { uk: 'əv', us: 'əv' },
+  to: { uk: 'tə', us: 'tə' },
+  and: { uk: 'ənd', us: 'ənd' },
+  for: { uk: 'fə', us: 'fɚ' },
+  at: { uk: 'ət', us: 'ət' },
+  from: { uk: 'frəm', us: 'frəm' },
+  as: { uk: 'əz', us: 'əz' },
+};
+
+const bareIpa = (s?: string) => s?.trim().replace(/^[/[]+|[/\]]+$/g, '').trim() || '';
+
+async function singleWordIpa(word: string): Promise<{ uk?: string; us?: string } | null> {
+  const clean = word.toLowerCase().replace(/^[^a-z']+|[^a-z']+$/g, '');
+  if (!clean) return null;
+  if (WEAK_IPA[clean]) return WEAK_IPA[clean];
+  const { data } = await lookupDict(clean);
+  if (data?.ipa || data?.ipaUk || data?.ipaUs) {
+    return { uk: data.ipaUk ?? data.ipa, us: data.ipaUs ?? data.ipa };
+  }
+  return fetchWiktionaryIpa(clean);
+}
+
 /** Thử lần lượt các dạng gốc, lấy dạng đầu tiên có trong từ điển. Cụm nhiều từ thì không tách đuôi. */
 export async function lookupDict(word: string): Promise<{ lemma: string; data: DictData | null }> {
   const clean = word.toLowerCase().trim();
@@ -97,18 +181,49 @@ export async function lookupDict(word: string): Promise<{ lemma: string; data: D
   return { lemma: clean, data: null };
 }
 
-/** Tra cứu song song từ điển, nghĩa của từ và bản dịch câu ngữ cảnh. */
+/** Tra cứu song song từ điển, phiên âm UK/US (kèm Wiktionary), nghĩa của từ và bản dịch câu ngữ cảnh. */
 export async function lookup(word: string, sentence?: string) {
+  const trimmed = word.trim();
+  const isPhrase = /\s/.test(trimmed);
   const [dict, meaningVi, sentenceVi] = await Promise.all([
-    lookupDict(word),
-    translate(word.toLowerCase()),
+    lookupDict(trimmed),
+    translate(isPhrase ? trimmed : trimmed.toLowerCase()),
     sentence ? translate(sentence) : Promise.resolve(''),
   ]);
 
+  let ipa = dict.data?.ipa ?? '';
+  let ipaUk = dict.data?.ipaUk ?? '';
+  let ipaUs = dict.data?.ipaUs ?? '';
+
+  if (!isPhrase && (!ipa || (!ipaUk && !ipaUs))) {
+    const wikt = (await fetchWiktionaryIpa(trimmed)) ?? (dict.lemma !== trimmed.toLowerCase() ? await fetchWiktionaryIpa(dict.lemma) : null);
+    if (wikt) {
+      ipaUk = ipaUk || wikt.uk || '';
+      ipaUs = ipaUs || wikt.us || '';
+      ipa = ipa || ipaUs || ipaUk;
+    }
+  } else if (isPhrase && !ipa) {
+    const parts = trimmed.split(/\s+/).filter(Boolean);
+    if (parts.length >= 2 && parts.length <= 5) {
+      const pairs = await Promise.all(parts.map(singleWordIpa));
+      const uks = pairs.map((p) => bareIpa(p?.uk ?? p?.us));
+      const uss = pairs.map((p) => bareIpa(p?.us ?? p?.uk));
+      if (uks.every(Boolean) && uss.every(Boolean)) {
+        ipaUk = `/${uks.join(' ')}/`;
+        ipaUs = `/${uss.join(' ')}/`;
+        ipa = ipaUs;
+      }
+    }
+  }
+
   return {
     word: dict.lemma,
-    ipa: dict.data?.ipa ?? '',
+    ipa,
+    ipaUk: ipaUk || undefined,
+    ipaUs: ipaUs || undefined,
     audio: dict.data?.audio ?? '',
+    audioUk: dict.data?.audioUk || undefined,
+    audioUs: dict.data?.audioUs || undefined,
     definitions: dict.data?.definitions ?? [],
     meaningVi,
     sentenceVi,

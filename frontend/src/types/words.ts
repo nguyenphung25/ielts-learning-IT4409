@@ -22,7 +22,11 @@ export interface Word {
 export interface LookupResult {
   word: string;
   ipa: string;
+  ipaUk?: string;
+  ipaUs?: string;
   audio: string;
+  audioUk?: string;
+  audioUs?: string;
   meaningVi: string;
   definitions: { pos: string; definition: string; example?: string }[];
   sentenceVi: string;

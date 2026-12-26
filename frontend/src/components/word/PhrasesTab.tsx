@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Play, Trash2, Volume2 } from 'lucide-react';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
+import { toast } from 'sonner';
 import { deletePhrase, listPhrases, savePhrase } from '../../api/words.ts';
 import { speak } from '../../lib/speak.ts';
 import Empty from '../ui/Empty.tsx';
@@ -31,11 +32,18 @@ export default function PhrasesTab() {
   const add = useMutation({
     mutationFn: () => savePhrase(form),
     onSuccess: () => {
+      toast.success('Đã thêm mẫu câu.');
       setForm(EMPTY);
       return refresh();
     },
   });
-  const remove = useMutation({ mutationFn: deletePhrase, onSuccess: refresh });
+  const remove = useMutation({
+    mutationFn: deletePhrase,
+    onSuccess: () => {
+      toast.success('Đã xoá mẫu câu.');
+      return refresh();
+    },
+  });
 
   return (
     <div className="space-y-3">
@@ -86,15 +94,15 @@ export default function PhrasesTab() {
 
       <ul className="grid grid-cols-1 gap-3 md:grid-cols-2">
         {list.data?.items.map((item) => (
-          <li key={item.id} className="card space-y-1">
+          <li key={item.id} className="card card-hover space-y-1 p-4">
             <div className="flex items-start gap-2">
-              <b lang="en" className="flex-1 text-lg">{item.phrase}</b>
-              <button type="button" className="btn-ghost p-1.5" aria-label={`Nghe ${item.phrase}`} onClick={() => speak(item.phrase)}>
+              <b lang="en" className="flex-1 font-display text-lg font-extrabold">{item.phrase}</b>
+              <button type="button" className="btn-ghost press size-10 shrink-0 p-0" aria-label={`Nghe ${item.phrase}`} onClick={() => speak(item.phrase)}>
                 <Volume2 size={16} />
               </button>
               <button
                 type="button"
-                className="btn-ghost p-1.5 text-red-600"
+                className="btn-ghost size-10 shrink-0 p-0 text-red-600 dark:text-red-400"
                 aria-label={`Xoá ${item.phrase}`}
                 disabled={remove.isPending}
                 onClick={() => {
@@ -104,11 +112,11 @@ export default function PhrasesTab() {
                 <Trash2 size={16} />
               </button>
             </div>
-            <p>{item.meaningVi || 'Chưa có nghĩa tiếng Việt'}</p>
+            <p className="font-semibold">{item.meaningVi || 'Chưa có nghĩa tiếng Việt'}</p>
             {item.sentence && <p lang="en" className="muted text-sm italic">“{item.sentence}”</p>}
             {item.note && <p className="muted text-sm">{item.note}</p>}
             {item.videoId && (
-              <Link className="inline-flex items-center gap-1 text-sm text-brand-600 hover:underline" to={`/watch/${item.videoId}?t=${Math.floor(item.videoTime ?? 0)}`}>
+              <Link className="inline-flex items-center gap-1 text-sm text-brand-600 hover:underline dark:text-brand-300" to={`/watch/${item.videoId}?t=${Math.floor(item.videoTime ?? 0)}`}>
                 <Play size={13} /> Xem trong video
               </Link>
             )}

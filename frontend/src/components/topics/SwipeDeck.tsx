@@ -2,6 +2,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useRef, useState, type PointerEvent } from 'react';
 import { addTopicWords, markSeen } from '../../api/topics.ts';
 import type { TopicWord } from '../../types/topics.ts';
+import { Emoji3D } from '../ui/Emoji3D.tsx';
 import { canPronounce, pronounce } from './pronounce.ts';
 import { refreshTopic } from './refresh-topic.ts';
 
@@ -85,13 +86,21 @@ export default function SwipeDeck({ slug, words }: { slug: string; words: TopicW
     if (Math.abs(x) >= 64 && Math.abs(x) > Math.abs(event.clientY - start.y)) void answer(x > 0);
   }
 
-  if (!word) return <p role="status" className="card p-4 text-center">Bạn đã lướt hết các từ cần học của chủ đề này.</p>;
+  if (!word) return (
+    <div role="status" className="card flex flex-col items-center gap-3 py-8 text-center">
+      <Emoji3D emoji="🎉" size={72} className="animate-bounce-in" />
+      <p className="font-display text-lg font-extrabold">Bạn đã lướt hết các từ cần học của chủ đề này.</p>
+    </div>
+  );
 
   return (
     <section className="mx-auto max-w-md space-y-3 overflow-x-clip px-2 py-1" aria-label="Lướt thẻ từ vựng">
-      <p role="status" className="text-center text-slate-600">Thẻ {index + 1}/{deck.length}</p>
+      <p role="status" className="text-center text-sm font-bold text-muted">Thẻ {index + 1}/{deck.length}</p>
+      <div className="h-2 overflow-hidden rounded-full bg-surface-3" aria-hidden="true">
+        <div className="h-full rounded-full bg-brand-500 transition-all" style={{ width: `${(100 * index) / deck.length}%` }} />
+      </div>
       <div
-        className="card relative min-h-52 touch-pan-y select-none text-center"
+        className="card relative min-h-60 touch-pan-y select-none text-center shadow-lift"
         style={{ transform: `translateX(${dragX}px) rotate(${dragX / 22}deg)` }}
         onPointerDown={beginDrag}
         onPointerMove={moveDrag}
@@ -101,16 +110,16 @@ export default function SwipeDeck({ slug, words }: { slug: string; words: TopicW
         onPointerLeave={(event) => { if (!event.currentTarget.hasPointerCapture(event.pointerId)) cancelDrag(); }}
       >
         <button type="button" className="grid min-h-52 w-full content-center gap-2 p-5" onClick={() => setFlipped((value) => !value)}>
-          <span lang="en" className="text-xl font-semibold">{word.word}</span>
-          {!!word.ipa && <span className="text-sm text-slate-600">{word.ipa}</span>}
+          <span lang="en" className="font-display text-3xl font-black">{word.word}</span>
+          {!!word.ipa && <span className="font-ipa text-muted">{word.ipa}</span>}
           {flipped && (
             <>
-              <span className="font-medium">{word.meaningVi}</span>
+              <span className="text-xl font-bold text-brand-700 dark:text-brand-300">{word.meaningVi}</span>
               {word.example && <span lang="en" className="text-sm">{word.example}</span>}
-              {word.exampleVi && <span className="text-sm text-slate-600">{word.exampleVi}</span>}
+              {word.exampleVi && <span className="text-sm text-muted">{word.exampleVi}</span>}
             </>
           )}
-          <span className="text-sm text-slate-600">{flipped ? 'Ẩn nghĩa' : 'Lật thẻ xem nghĩa'}</span>
+          <span className="text-xs font-semibold text-muted">{flipped ? 'Ẩn nghĩa' : 'Lật thẻ xem nghĩa'}</span>
         </button>
         {canPronounce() && (
           <button data-no-drag type="button" className="btn-ghost mb-3" onClick={() => pronounce(word.word)}>Nghe phát âm</button>
@@ -120,7 +129,7 @@ export default function SwipeDeck({ slug, words }: { slug: string; words: TopicW
         <button type="button" className="btn-ghost" disabled={busy} onClick={() => void answer(false)}>← Chưa biết</button>
         <button type="button" className="btn-primary" disabled={busy} onClick={() => void answer(true)}>Đã biết →</button>
       </div>
-      {error && <p role="alert" className="text-center text-sm text-red-700">{error}</p>}
+      {error && <p role="alert" className="error text-center text-sm">{error}</p>}
     </section>
   );
 }

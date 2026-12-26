@@ -1,10 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Mic, Square, Trash2 } from 'lucide-react';
+import { toast } from 'sonner';
 import { createSession, deleteSession, getSessions, getTopics, saveRound } from '../api/fluency.ts';
+import { Celebration } from '../components/ui/Celebration.tsx';
+import { Emoji3D } from '../components/ui/Emoji3D.tsx';
 import Empty from '../components/ui/Empty.tsx';
 import ErrorBox from '../components/ui/ErrorBox.tsx';
 import Spinner from '../components/ui/Spinner.tsx';
+import { Term } from '../components/ui/Term.tsx';
 import { useRecorder } from '../hooks/useRecorder.ts';
 import { useSpeechRecognition } from '../hooks/useSpeechRecognition.ts';
 import type {
@@ -50,13 +54,20 @@ function Setup({ topics, onStart }: { topics: FluencyTopic[]; onStart: (session:
 
   return (
     <div className="mx-auto max-w-4xl space-y-5">
-      <header>
-        <p className="muted text-xs font-extrabold tracking-widest">LUYỆN NÓI TRÔI CHẢY</p>
-        <h1 className="mt-1 text-2xl font-black sm:text-3xl">Bài luyện 4/3/2</h1>
-        <p className="muted mt-1">
+      <header className="relative overflow-hidden rounded-3xl bg-hero p-6 text-white shadow-glow [--hero-glow:var(--color-rose-400)] sm:p-8">
+        <Emoji3D emoji="🎙️" size={96} className="absolute right-4 top-4 rotate-[8deg] max-sm:hidden" />
+        <p className="text-xs font-extrabold tracking-widest text-white/85">LUYỆN NÓI TRÔI CHẢY</p>
+        <div className="mt-1 flex items-center gap-2">
+          <h1 className="text-2xl font-black sm:text-3xl">Bài luyện 4/3/2</h1>
+          <Term k="fluency432" icon className="text-white! hover:bg-white/20!" />
+        </div>
+        <p className="mt-1 max-w-xl text-sm text-white/90 sm:pr-10">
           Nói cùng một đề ba lần với thời gian ngắn dần (kỹ thuật của Paul Nation) để nói nhanh và ít ngập ngừng hơn.
         </p>
       </header>
+      <p className="muted text-sm">
+        Sau mỗi vòng, bạn xem được tốc độ <Term k="wpm">từ/phút</Term> và số <Term k="filler">từ đệm</Term> để so sánh tiến bộ.
+      </p>
 
       <form
         className="card space-y-4"
@@ -122,7 +133,10 @@ function History({ onResume }: { onResume: (session: FluencySession) => void }) 
   const sessions = useQuery({ queryKey: ['fluency', 'sessions'], queryFn: getSessions });
   const remove = useMutation({
     mutationFn: deleteSession,
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['fluency', 'sessions'] }),
+    onSuccess: () => {
+      toast.success('Đã xoá phiên luyện.');
+      return queryClient.invalidateQueries({ queryKey: ['fluency', 'sessions'] });
+    },
   });
 
   if (sessions.isPending) return <Spinner />;
@@ -134,7 +148,7 @@ function History({ onResume }: { onResume: (session: FluencySession) => void }) 
       {remove.isError && <p className="error" role="alert">{remove.error.message}</p>}
       {!sessions.data.sessions.length && <Empty title="Chưa có phiên nào" hint="Chọn một đề tài để bắt đầu." />}
       {sessions.data.sessions.map((item) => (
-        <article key={item.id} className="card flex flex-wrap items-center justify-between gap-3">
+        <article key={item.id} className="card card-hover flex flex-wrap items-center justify-between gap-3 p-4">
           <div className="min-w-0">
             <h3 className="font-bold">{item.topicTitle}</h3>
             <p className="muted text-sm">
@@ -207,6 +221,15 @@ function Practice({ session, topic, onExit }: PracticeProps) {
         </section>
       )}
 
+      {current === null && (
+        <Celebration
+          className="card"
+          emoji="🏆"
+          title="Bạn đã hoàn thành cả 3 vòng!"
+          description="So sánh các chỉ số bên dưới để thấy mình nói trôi chảy hơn thế nào."
+        />
+      )}
+
       {current !== null && (
         <RoundPanel
           key={current}
@@ -251,6 +274,7 @@ function RoundPanel({ sessionId, roundNo, targetSec, onSaved, onNext }: RoundPan
       roundNo, targetSec, durationSec: elapsed, transcript,
     }),
     onSuccess: (data) => {
+      toast.success(`Đã lưu vòng ${roundNo}.`);
       setResult(data);
       onSaved(data.round);
       void queryClient.invalidateQueries({ queryKey: ['fluency', 'sessions'] });
@@ -372,12 +396,12 @@ function RoundPanel({ sessionId, roundNo, targetSec, onSaved, onNext }: RoundPan
         <div className="space-y-3" role="status">
           <dl className="grid grid-cols-3 gap-2 text-center">
             {[
-              ['Từ/phút', result.analysis.wpm],
-              ['Số từ', result.analysis.wordCount],
-              ['Từ đệm', result.analysis.fillerCount],
-            ].map(([label, value]) => (
+              { label: 'Từ/phút', term: 'wpm', value: result.analysis.wpm },
+              { label: 'Số từ', value: result.analysis.wordCount },
+              { label: 'Từ đệm', term: 'filler', value: result.analysis.fillerCount },
+            ].map(({ label, term, value }) => (
               <div key={label} className="rounded-xl bg-surface-2 p-3">
-                <dt className="muted text-sm">{label}</dt>
+                <dt className="muted text-sm">{term ? <Term k={term}>{label}</Term> : label}</dt>
                 <dd className="text-2xl font-black">{value}</dd>
               </div>
             ))}
@@ -398,11 +422,11 @@ function RoundPanel({ sessionId, roundNo, targetSec, onSaved, onNext }: RoundPan
 }
 
 function Comparison({ rounds }: { rounds: FluencyRound[] }) {
-  const rows: [string, (round: FluencyRound) => string | number][] = [
+  const rows: [string, (round: FluencyRound) => string | number, string?][] = [
     ['Thời gian nói', (r) => clock(r.durationSec)],
     ['Số từ', (r) => r.wordCount],
-    ['Từ/phút', (r) => r.wpm],
-    ['Từ đệm', (r) => r.fillerCount],
+    ['Từ/phút', (r) => r.wpm, 'wpm'],
+    ['Từ đệm', (r) => r.fillerCount, 'filler'],
   ];
   const byNo = [1, 2, 3].map((no) => rounds.find((r) => r.roundNo === no));
   const [first, , third] = byNo;
@@ -419,9 +443,9 @@ function Comparison({ rounds }: { rounds: FluencyRound[] }) {
             </tr>
           </thead>
           <tbody>
-            {rows.map(([label, value]) => (
+            {rows.map(([label, value, term]) => (
               <tr key={label} className="border-t border-line">
-                <th scope="row" className="py-2 text-left font-semibold">{label}</th>
+                <th scope="row" className="py-2 text-left font-semibold">{term ? <Term k={term}>{label}</Term> : label}</th>
                 {byNo.map((round, i) => <td key={i} className="p-2">{round ? value(round) : '–'}</td>)}
               </tr>
             ))}

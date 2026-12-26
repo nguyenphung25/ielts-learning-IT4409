@@ -1,5 +1,6 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
+import { toast } from 'sonner';
 import { addCustomWord } from '../../api/topics.ts';
 import { refreshTopic } from './refresh-topic.ts';
 
@@ -17,6 +18,7 @@ export default function AddTopicWordForm({ slug }: { slug: string }) {
   const add = useMutation({
     mutationFn: () => addCustomWord(slug, form),
     onSuccess: () => {
+      toast.success('Đã thêm từ vào bộ.');
       setForm(EMPTY);
       return refreshTopic(client, slug);
     },
@@ -29,7 +31,7 @@ export default function AddTopicWordForm({ slug }: { slug: string }) {
 
   return (
     <form className="card space-y-3 p-4" onSubmit={submit} aria-label="Thêm từ vào bộ">
-      <h2 className="font-semibold">Thêm từ vào bộ</h2>
+      <h2 className="font-extrabold">Thêm từ vào bộ</h2>
       <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
         {FIELDS.map((field) => (
           <input
@@ -44,7 +46,7 @@ export default function AddTopicWordForm({ slug }: { slug: string }) {
           />
         ))}
       </div>
-      {add.isError && <p role="alert" className="text-sm text-red-700">{add.error.message}</p>}
+      {add.isError && <p role="alert" className="error text-sm">{add.error.message}</p>}
       <button type="submit" className="btn-primary" disabled={!form.word.trim() || !form.meaningVi.trim() || add.isPending}>
         {add.isPending ? 'Đang thêm…' : 'Thêm từ'}
       </button>

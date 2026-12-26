@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Search } from 'lucide-react';
+import { toast } from 'sonner';
 import { lookup, saveWord } from '../../api/words.ts';
 import Modal from '../ui/Modal.tsx';
 
@@ -39,6 +40,7 @@ export default function AddWordForm({ onClose }: { onClose: () => void }) {
         source: 'manual',
       }),
     onSuccess: () => {
+      toast.success('Đã lưu từ vào sổ!');
       qc.invalidateQueries({ queryKey: ['words'] });
       onClose();
     },
@@ -73,7 +75,7 @@ export default function AddWordForm({ onClose }: { onClose: () => void }) {
 
         <div className="grid grid-cols-2 gap-2">
           <input
-            className="input"
+            className="input font-ipa"
             placeholder="IPA (tuỳ chọn)"
             value={ipa}
             onChange={(e) => setIpa(e.target.value)}
@@ -100,7 +102,8 @@ export default function AddWordForm({ onClose }: { onClose: () => void }) {
           onChange={(e) => setSentence(e.target.value)}
         />
 
-        {save.error && <p className="text-sm text-red-600">{save.error.message}</p>}
+        {look.error && <p role="alert" className="error text-sm">{look.error.message}</p>}
+        {save.error && <p role="alert" className="error text-sm">{save.error.message}</p>}
 
         <div className="flex justify-end gap-2 pt-2">
           <button type="button" className="btn-ghost" onClick={onClose}>

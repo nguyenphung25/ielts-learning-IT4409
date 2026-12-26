@@ -1,7 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { toast } from 'sonner';
 import { api } from '../lib/api.ts';
 import type { User } from '../types/auth.ts';
 import { useAuth } from '../hooks/useAuth.ts';
+import { Emoji3D } from '../components/ui/Emoji3D.tsx';
 import ErrorBox from '../components/ui/ErrorBox.tsx';
 import Spinner from '../components/ui/Spinner.tsx';
 
@@ -17,11 +19,17 @@ export default function Admin() {
     mutationFn: (account: User) => api.patch(`/admin/users/${account.id}`, {
       role: account.role === 'admin' ? 'user' : 'admin',
     }),
-    onSuccess: () => client.invalidateQueries({ queryKey: ['users'] }),
+    onSuccess: (_data, account) => {
+      toast.success(account.role === 'admin' ? `Đã gỡ quyền quản trị của ${account.name}.` : `Đã cấp quyền quản trị cho ${account.name}.`);
+      return client.invalidateQueries({ queryKey: ['users'] });
+    },
   });
   const registration = useMutation({
     mutationFn: (allowRegistration: boolean) => api.put<Settings>('/admin/settings', { allowRegistration }),
-    onSuccess: (data) => client.setQueryData(['settings'], data),
+    onSuccess: (data) => {
+      toast.success(data.allowRegistration ? 'Đã mở đăng ký tài khoản.' : 'Đã tắt đăng ký tài khoản.');
+      client.setQueryData(['settings'], data);
+    },
   });
 
   if (users.error) return <ErrorBox error={users.error} onRetry={users.refetch} />;
@@ -29,7 +37,13 @@ export default function Admin() {
   if (!users.data || !settings.data) return <Spinner />;
   return (
     <div className="space-y-5">
-      <h1 className="text-3xl font-black">Quản trị</h1>
+      <header className="flex items-center gap-3">
+        <Emoji3D emoji="🛡️" size={56} />
+        <div>
+          <h1 className="text-3xl font-black">Quản trị</h1>
+          <p className="muted text-sm">Quản lý đăng ký và quyền của tài khoản.</p>
+        </div>
+      </header>
       <label className="card flex items-center justify-between gap-4 font-bold">
         Cho phép đăng ký
         <input type="checkbox" role="switch" checked={settings.data.allowRegistration}
@@ -41,12 +55,19 @@ export default function Admin() {
       {changeRole.error && <ErrorBox error={changeRole.error} />}
       <ul className="space-y-3">
         {users.data.map((account) => (
-          <li key={account.id} className="card border-line grid items-center gap-3 lg:grid-cols-[1fr_auto_auto]">
+          <li key={account.id} className="card card-hover grid items-center gap-3 p-4 lg:grid-cols-[1fr_auto_auto]">
             <div className="min-w-0 wrap-anywhere">
               <p className="font-extrabold">{account.name}{user?.id === account.id && ' (bạn)'}</p>
               <p className="muted text-sm">{account.email}</p>
             </div>
-            <p className="text-sm">{account.role === 'admin' ? 'Quản trị viên' : 'Học viên'} · {account.word_count} từ</p>
+            <p className="flex items-center gap-2 text-sm">
+              <span className={account.role === 'admin'
+                ? 'rounded-full bg-brand-100 px-2.5 py-0.5 font-bold text-brand-800 dark:bg-brand-500/15 dark:text-brand-300'
+                : 'rounded-full bg-surface-2 px-2.5 py-0.5 font-bold text-muted'}>
+                {account.role === 'admin' ? 'Quản trị viên' : 'Học viên'}
+              </span>
+              <span className="muted">{account.word_count} từ</span>
+            </p>
             {user?.id !== account.id && (
               <button className="btn-ghost text-sm" disabled={changeRole.isPending}
                 onClick={() => changeRole.mutate(account)}>

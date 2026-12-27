@@ -128,6 +128,16 @@ export default function Watch() {
   });
 
   const [uploading, setUploading] = useState(false);
+
+  // Chuyển sang video khác trên cùng route /watch/:id → đưa giao diện về trạng thái ban đầu
+  useEffect(() => {
+    setTab('watch');
+    setLocked(0);
+    setLens(false);
+    setPicked(null);
+    setUploading(false);
+    lastIdx.current = 0;
+  }, [id]);
   async function applyUpload(data: VideoDetail) {
     await qc.cancelQueries({ queryKey: ['video', data.video.id] });
     qc.setQueryData(['video', data.video.id], data);

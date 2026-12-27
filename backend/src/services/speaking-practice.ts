@@ -1,5 +1,6 @@
 import { all, get, run, tx } from '../db/index.ts';
 import { HttpError } from '../lib/errors.ts';
+import { localDay } from '../lib/time.ts';
 import { addXp, XP } from './activity.ts';
 
 export type SpeakingSource = 'words' | 'phrases' | 'topic';
@@ -20,30 +21,30 @@ const DEFAULT_COUNT = 8;
 const PRACTISED = `(SELECT COUNT(*) FROM speaking_attempts a
   WHERE a.user_id = ? AND a.matched = 1 AND a.target_text = `;
 
-function notebookWords(userId: number, count: number): SpeakingItem[] {
+async function notebookWords(userId: number, count: number): Promise<SpeakingItem[]> {
   return all<SpeakingItem>(
-    `SELECT 'word' AS targetType, w.word AS targetText, w.meaning_vi AS meaningVi, w.ipa, w.audio, w.sentence
+    `SELECT 'word' AS "targetType", w.word AS "targetText", w.meaning_vi AS "meaningVi", w.ipa, w.audio, w.sentence
      FROM words w WHERE w.user_id = ? AND w.known = 0
      ORDER BY ${PRACTISED}w.word), random() LIMIT ?`,
     userId, userId, count,
   );
 }
 
-function notebookPhrases(userId: number, count: number): SpeakingItem[] {
+async function notebookPhrases(userId: number, count: number): Promise<SpeakingItem[]> {
   return all<SpeakingItem>(
-    `SELECT 'phrase' AS targetType, p.phrase AS targetText, p.meaning_vi AS meaningVi, '' AS ipa, '' AS audio, p.sentence
+    `SELECT 'phrase' AS "targetType", p.phrase AS "targetText", p.meaning_vi AS "meaningVi", '' AS ipa, '' AS audio, p.sentence
      FROM phrases p WHERE p.user_id = ?
      ORDER BY ${PRACTISED}p.phrase), random() LIMIT ?`,
     userId, userId, count,
   );
 }
 
-function topicWords(userId: number, count: number, slug?: string): SpeakingItem[] {
-  if (slug && !get('SELECT 1 FROM topics WHERE slug = ? AND (user_id IS NULL OR user_id = ?)', slug, userId)) {
+async function topicWords(userId: number, count: number, slug?: string): Promise<SpeakingItem[]> {
+  if (slug && !(await get('SELECT 1 FROM topics WHERE slug = ? AND (user_id IS NULL OR user_id = ?)', slug, userId))) {
     throw new HttpError(404, 'Không có chủ đề này');
   }
   return all<SpeakingItem>(
-    `SELECT 'topic' AS targetType, w.word AS targetText, w.meaning_vi AS meaningVi, w.ipa, '' AS audio,
+    `SELECT 'topic' AS "targetType", w.word AS "targetText", w.meaning_vi AS "meaningVi", w.ipa, '' AS audio,
        w.example AS sentence
      FROM topic_words w JOIN topics t ON t.id = w.topic_id
      WHERE ${slug ? 't.slug = ? AND (t.user_id IS NULL OR t.user_id = ?)' : 't.user_id IS NULL'}
@@ -53,17 +54,17 @@ function topicWords(userId: number, count: number, slug?: string): SpeakingItem[
   );
 }
 
-export function createSpeakingSession(
+export async function createSpeakingSession(
   userId: number,
   input: { source?: SpeakingSource; topicSlug?: string; count?: number } = {},
 ) {
   const requested = input.source ?? 'words';
   const count = input.count ?? DEFAULT_COUNT;
-  let items = requested === 'words' ? notebookWords(userId, count)
-    : requested === 'phrases' ? notebookPhrases(userId, count)
-      : topicWords(userId, count, input.topicSlug);
+  let items = requested === 'words' ? await notebookWords(userId, count)
+    : requested === 'phrases' ? await notebookPhrases(userId, count)
+      : await topicWords(userId, count, input.topicSlug);
   const fallback = !items.length && requested !== 'topic';
-  if (fallback) items = topicWords(userId, count);
+  if (fallback) items = await topicWords(userId, count);
   return { source: fallback ? 'topic' as const : requested, fallback, items };
 }
 
@@ -128,45 +129,45 @@ const TARGET_EXISTS: Record<TargetType, string> = {
     WHERE w.word = ? AND (t.user_id IS NULL OR t.user_id = ?)`,
 };
 
-export function recordSpeakingAttempt(
+export async function recordSpeakingAttempt(
   userId: number,
   input: { targetType: TargetType; targetText: string; spoken: string },
 ) {
   const spoken = input.spoken.trim();
   if (!spoken) throw new HttpError(400, 'Chưa nghe thấy câu trả lời — hãy thử lại');
-  return tx(() => {
+  return tx(async () => {
     // Chỉ nhận mục có thật của người dùng, tránh tự bịa đích để lấy XP
-    if (!get(TARGET_EXISTS[input.targetType], input.targetText, userId)) {
+    if (!(await get(TARGET_EXISTS[input.targetType], input.targetText, userId))) {
       throw new HttpError(404, 'Không tìm thấy mục cần luyện');
     }
     const { matched, score } = matchTarget(input.targetText, spoken);
     // Mỗi mục chỉ cộng XP một lần mỗi ngày (giờ Việt Nam)
-    const rewarded = get(
+    const rewarded = await get(
       `SELECT 1 FROM speaking_attempts WHERE user_id = ? AND target_type = ? AND target_text = ? AND matched = 1
-         AND date(created_at, '+7 hours') = date('now', '+7 hours')`,
-      userId, input.targetType, input.targetText,
+         AND to_char((created_at::timestamp AT TIME ZONE 'UTC') AT TIME ZONE 'Asia/Ho_Chi_Minh', 'YYYY-MM-DD') = ?`,
+      userId, input.targetType, input.targetText, localDay(),
     );
-    run(
+    await run(
       `INSERT INTO speaking_attempts (user_id, target_type, target_text, spoken, matched, score)
        VALUES (?, ?, ?, ?, ?, ?)`,
       userId, input.targetType, input.targetText, spoken, matched ? 1 : 0, score,
     );
     const xp = matched && !rewarded ? XP.shadowSentence : 0;
     // Không cộng vào cột 'shadow' của video để tránh làm tick nhầm bước Nói đuổi (Shadowing)
-    if (xp) addXp(userId, xp);
+    if (xp) await addXp(userId, xp);
     return { matched, score, xp };
   });
 }
 
-export function speakingStats(userId: number) {
-  const totals = get<{ total: number; matched: number }>(
+export async function speakingStats(userId: number) {
+  const totals = (await get<{ total: number; matched: number }>(
     'SELECT COUNT(*) AS total, COALESCE(SUM(matched), 0) AS matched FROM speaking_attempts WHERE user_id = ?',
     userId,
-  )!;
-  const recent = all<{
+  ))!;
+  const recent = await all<{
     id: number; targetType: TargetType; targetText: string; spoken: string; matched: number; score: number; createdAt: string;
   }>(
-    `SELECT id, target_type AS targetType, target_text AS targetText, spoken, matched, score, created_at AS createdAt
+    `SELECT id, target_type AS "targetType", target_text AS "targetText", spoken, matched, score, created_at AS "createdAt"
      FROM speaking_attempts WHERE user_id = ? ORDER BY id DESC LIMIT 10`,
     userId,
   );

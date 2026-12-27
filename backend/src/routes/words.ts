@@ -15,7 +15,7 @@ wordsRouter.get('/lookup', async (req, res) => {
     })
     .parse(req.query);
   const result = await lookup(q.word, q.sentence);
-  const saved = result.word.length <= 60 ? words.findWord(uid(res), result.word) : undefined;
+  const saved = result.word.length <= 60 ? await words.findWord(uid(res), result.word) : undefined;
   res.json({ ...result, saved: saved ? words.toWord(saved) : null });
 });
 
@@ -38,14 +38,14 @@ const saveSchema = z.object({
   source: z.enum(['video', 'manual', 'topic']).optional(),
 });
 
-wordsRouter.post('/words', (req, res) => {
-  const out = words.saveWord(uid(res), saveSchema.parse(req.body));
+wordsRouter.post('/words', async (req, res) => {
+  const out = await words.saveWord(uid(res), saveSchema.parse(req.body));
   res.status(out.created ? 201 : 200).json(out);
 });
 
 const idParam = z.coerce.number().int().positive();
 
-wordsRouter.get('/words', (req, res) => {
+wordsRouter.get('/words', async (req, res) => {
   const p = z
     .object({
       q: z.string().trim().max(60).optional(),
@@ -54,10 +54,10 @@ wordsRouter.get('/words', (req, res) => {
       source: z.enum(['video', 'manual', 'topic']).optional(),
     })
     .parse(req.query);
-  res.json(words.listWords(uid(res), p));
+  res.json(await words.listWords(uid(res), p));
 });
 
-wordsRouter.patch('/words/:id', (req, res) => {
+wordsRouter.patch('/words/:id', async (req, res) => {
   const body = z
     .object({
       meaningVi: z.string().max(300).optional(),
@@ -65,11 +65,11 @@ wordsRouter.patch('/words/:id', (req, res) => {
       known: z.boolean().optional(),
     })
     .parse(req.body);
-  res.json({ word: words.updateWord(uid(res), idParam.parse(req.params.id), body) });
+  res.json({ word: await words.updateWord(uid(res), idParam.parse(req.params.id), body) });
 });
 
-wordsRouter.delete('/words/:id', (req, res) => {
-  words.deleteWord(uid(res), idParam.parse(req.params.id));
+wordsRouter.delete('/words/:id', async (req, res) => {
+  await words.deleteWord(uid(res), idParam.parse(req.params.id));
   res.json({ ok: true });
 });
 
@@ -82,9 +82,9 @@ const phraseSchema = z.object({
   videoTime: z.number().min(0).optional(),
 });
 
-wordsRouter.get('/phrases', (req, res) => {
+wordsRouter.get('/phrases', async (req, res) => {
   const { q } = z.object({ q: z.string().trim().max(60).optional() }).parse(req.query);
-  res.json(words.listPhrases(uid(res), q));
+  res.json(await words.listPhrases(uid(res), q));
 });
 
 wordsRouter.post('/phrases', async (req, res) => {
@@ -92,7 +92,7 @@ wordsRouter.post('/phrases', async (req, res) => {
   res.status(201).json({ phrase });
 });
 
-wordsRouter.delete('/phrases/:id', (req, res) => {
-  words.deletePhrase(uid(res), idParam.parse(req.params.id));
+wordsRouter.delete('/phrases/:id', async (req, res) => {
+  await words.deletePhrase(uid(res), idParam.parse(req.params.id));
   res.json({ ok: true });
 });

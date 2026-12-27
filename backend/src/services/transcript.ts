@@ -46,7 +46,7 @@ async function fetchFromYouTube(videoId: string): Promise<{ sentences: Sentence[
     try {
       const info: any = await yt.getBasicInfo(videoId, { client } as any);
       const b = info.basic_info ?? {};
-      if (b.title) saveVideoMeta({ id: videoId, title: b.title, channel: b.author ?? '', durationSec: b.duration ?? 0 });
+      if (b.title) await saveVideoMeta({ id: videoId, title: b.title, channel: b.author ?? '', durationSec: b.duration ?? 0 });
 
       const tracks: Track[] = (info.captions?.caption_tracks ?? []).map((t: any) => ({
         lang: t.language_code,
@@ -103,7 +103,7 @@ async function fetchFromYouTube(videoId: string): Promise<{ sentences: Sentence[
 
 /** Lấy tiêu đề + tên kênh qua YouTube oEmbed (không bị chặn IP datacenter) nếu InnerTube chưa lưu được */
 async function ensureVideoMetaViaOEmbed(videoId: string, fallbackDurationSec: number) {
-  const existing = getVideoMeta(videoId);
+  const existing = await getVideoMeta(videoId);
   if (existing?.title) return;
   try {
     const url = `https://www.youtube.com/oembed?url=${encodeURIComponent(`https://www.youtube.com/watch?v=${videoId}`)}&format=json`;
@@ -111,7 +111,7 @@ async function ensureVideoMetaViaOEmbed(videoId: string, fallbackDurationSec: nu
     if (!res.ok) return;
     const data = (await res.json()) as { title?: string; author_name?: string };
     if (data.title) {
-      saveVideoMeta({
+      await saveVideoMeta({
         id: videoId,
         title: data.title,
         channel: data.author_name ?? '',
@@ -178,7 +178,7 @@ async function fetchFromSupadata(
 
 /** Phụ đề đã tách câu của video, lấy từ cache nếu đã có */
 export async function getTranscript(videoId: string): Promise<{ sentences: Sentence[]; kind: 'manual' | 'asr' }> {
-  const cached = get<{ sentences: string; kind: 'manual' | 'asr' }>(
+  const cached = await get<{ sentences: string; kind: 'manual' | 'asr' }>(
     'SELECT sentences, kind FROM transcripts WHERE video_id = ?', videoId,
   );
   if (cached) return { sentences: JSON.parse(cached.sentences), kind: cached.kind };
@@ -200,21 +200,33 @@ export async function getTranscript(videoId: string): Promise<{ sentences: Sente
   }
 
   // transcripts có khoá ngoại tới videos — fetchFromYouTube / oEmbed thường đã lưu, phòng khi thiếu
-  run('INSERT OR IGNORE INTO videos (id, thumbnail) VALUES (?, ?)', videoId, thumbOf(videoId));
-  run(
-    'INSERT OR REPLACE INTO transcripts (video_id, lang, kind, sentences, source) VALUES (?, ?, ?, ?, ?)',
+  await run('INSERT INTO videos (id, thumbnail) VALUES (?, ?) ON CONFLICT (id) DO NOTHING', videoId, thumbOf(videoId));
+  await run(
+    `INSERT INTO transcripts (video_id, lang, kind, sentences, source) VALUES (?, ?, ?, ?, ?)
+     ON CONFLICT (video_id) DO UPDATE SET
+       lang = excluded.lang,
+       kind = excluded.kind,
+       sentences = excluded.sentences,
+       source = excluded.source,
+       fetched_at = to_char(CURRENT_TIMESTAMP AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI:SS')`,
     videoId, result.lang, result.kind, JSON.stringify(result.sentences), source,
   );
   return { sentences: result.sentences, kind: result.kind };
 }
 
 /** Lưu phụ đề người dùng tải lên, thay phụ đề đang cache của video (dùng chung cho mọi người) */
-export function saveUploadedTranscript(videoId: string, content: string): Sentence[] {
+export async function saveUploadedTranscript(videoId: string, content: string): Promise<Sentence[]> {
   const sentences = parseSrtOrVtt(content).map(({ i, start, end, text }) => ({ i, start, end, text }));
   if (!sentences.length) throw new HttpError(400, 'Không đọc được câu nào — hãy kiểm tra định dạng .srt hoặc .vtt');
-  run('INSERT OR IGNORE INTO videos (id, thumbnail) VALUES (?, ?)', videoId, thumbOf(videoId));
-  run(
-    "INSERT OR REPLACE INTO transcripts (video_id, lang, kind, sentences, source) VALUES (?, 'en', 'manual', ?, 'upload')",
+  await run('INSERT INTO videos (id, thumbnail) VALUES (?, ?) ON CONFLICT (id) DO NOTHING', videoId, thumbOf(videoId));
+  await run(
+    `INSERT INTO transcripts (video_id, lang, kind, sentences, source) VALUES (?, 'en', 'manual', ?, 'upload')
+     ON CONFLICT (video_id) DO UPDATE SET
+       lang = excluded.lang,
+       kind = excluded.kind,
+       sentences = excluded.sentences,
+       source = excluded.source,
+       fetched_at = to_char(CURRENT_TIMESTAMP AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI:SS')`,
     videoId, JSON.stringify(sentences),
   );
   return sentences;

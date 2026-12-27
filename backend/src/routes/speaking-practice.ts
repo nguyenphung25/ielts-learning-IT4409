@@ -17,14 +17,14 @@ const attemptInput = z.object({
   spoken: z.string().trim().min(1).max(2000),
 }).strict();
 
-speakingPracticeRouter.get('/speaking/session', (req, res) => {
-  res.json(speaking.createSpeakingSession(uid(res), sessionQuery.parse(req.query)));
+speakingPracticeRouter.get('/speaking/session', async (req, res) => {
+  res.json(await speaking.createSpeakingSession(uid(res), sessionQuery.parse(req.query)));
 });
 
-speakingPracticeRouter.get('/speaking/stats', (_req, res) => {
-  res.json(speaking.speakingStats(uid(res)));
+speakingPracticeRouter.get('/speaking/stats', async (_req, res) => {
+  res.json(await speaking.speakingStats(uid(res)));
 });
 
-speakingPracticeRouter.post('/speaking/attempts', (req, res) => {
-  res.json(speaking.recordSpeakingAttempt(uid(res), attemptInput.parse(req.body)));
+speakingPracticeRouter.post('/speaking/attempts', async (req, res) => {
+  res.json(await speaking.recordSpeakingAttempt(uid(res), attemptInput.parse(req.body)));
 });

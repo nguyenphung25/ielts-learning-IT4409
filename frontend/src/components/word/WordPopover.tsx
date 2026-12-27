@@ -39,14 +39,14 @@ export default function WordPopover({
     mutationFn: () => {
       const d = q.data!;
       return saveWord({
-        word: d.word,
-        meaningVi: d.meaningVi,
-        ipa: d.ipa,
+        word: d.word.trim().slice(0, 60),
+        meaningVi: d.meaningVi?.slice(0, 300),
+        ipa: d.ipa?.slice(0, 100),
         audio: d.audio,
-        pos: d.definitions[0]?.pos,
-        definition: d.definitions[0]?.definition,
-        sentence: sentence.text,
-        sentenceVi: d.sentenceVi,
+        pos: d.definitions[0]?.pos?.slice(0, 30),
+        definition: d.definitions[0]?.definition?.slice(0, 500),
+        sentence: sentence.text.slice(0, 500),
+        sentenceVi: d.sentenceVi?.slice(0, 500),
         videoId,
         videoTime: sentence.start,
         source: 'video',
@@ -64,9 +64,9 @@ export default function WordPopover({
     mutationFn: () => {
       const d = q.data;
       return savePhrase({
-        phrase: isPhrase ? word.trim() : sentence.text,
-        meaningVi: isPhrase ? (d?.meaningVi || undefined) : (d?.sentenceVi || undefined),
-        sentence: sentence.text,
+        phrase: (isPhrase ? word.trim() : sentence.text).slice(0, 300),
+        meaningVi: (isPhrase ? d?.meaningVi : d?.sentenceVi)?.slice(0, 500) || undefined,
+        sentence: sentence.text.slice(0, 500),
         videoId,
         videoTime: sentence.start,
       });

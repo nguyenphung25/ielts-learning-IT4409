@@ -6,17 +6,17 @@ process.env.DB_PATH = ':memory:';
 process.env.REQUIRE_EMAIL_VERIFICATION = 'true';
 
 const { createApp } = await import('../app.ts');
-const { run } = await import('../db/index.ts');
-const server = createApp().listen(0, '127.0.0.1');
+const { closeDb, run } = await import('../db/index.ts');
+const server = (await createApp()).listen(0, '127.0.0.1');
 await once(server, 'listening');
-after(() => { server.close(); });
+after(async () => {
+  server.close();
+  await closeDb();
+});
 
-beforeEach(() => {
-  run('DELETE FROM auth_otps');
-  run('DELETE FROM sessions');
-  run('DELETE FROM users');
-  run("DELETE FROM sqlite_sequence WHERE name = 'users'");
-  run("UPDATE settings SET value = 'true' WHERE key = 'allow_registration'");
+beforeEach(async () => {
+  await run('TRUNCATE TABLE users RESTART IDENTITY CASCADE');
+  await run("UPDATE settings SET value = 'true' WHERE key = 'allow_registration'");
 });
 
 const address = server.address();
@@ -40,7 +40,15 @@ test('đăng ký cần xác thực OTP 6 số, chặn đăng nhập trước khi
   assert.equal(body.email, 'mai@example.org');
   assert.match(body.devCode, /^\d{6}$/);
 
-  // Đăng nhập trước khi xác thực bị chặn 403 EMAIL_NOT_VERIFIED
+  // Đăng ký lại trong vòng 60s vẫn mở màn nhập OTP với mã cũ (không kẹt 429, không ghi đè mật khẩu)
+  const regAgain = await call('/auth/register', { name: 'Mai 2', email: 'mai@example.org', password: 'hacked-password' });
+  assert.equal(regAgain.status, 201);
+  const againBody = await regAgain.json();
+  assert.equal(againBody.needsVerification, true);
+  assert.equal(againBody.alreadySent, true);
+  assert.ok(againBody.waitSec > 0);
+
+  // Đăng nhập trước khi xác thực bị chặn 403 EMAIL_NOT_VERIFIED (mật khẩu gốc vẫn giữ nguyên)
   const earlyLogin = await call('/auth/login', { email: 'mai@example.org', password: 'password123' });
   assert.equal(earlyLogin.status, 403);
   assert.equal((await earlyLogin.json()).code, 'EMAIL_NOT_VERIFIED');
@@ -84,6 +92,10 @@ test('quên mật khẩu: không lộ email lạ, đổi mật khẩu huỷ phi�
   const { devCode } = await forgot.json();
   assert.match(devCode, /^\d{6}$/);
 
+  // Gọi lại trong 60s vẫn trả 200 chung (không trả 429 làm lộ email đã đăng ký)
+  const forgotAgain = await call('/auth/forgot-password', { email: 'nam@example.org' });
+  assert.equal(forgotAgain.status, 200);
+
   // Đặt lại mật khẩu thành công → huỷ phiên cũ
   const reset = await call('/auth/reset-password', {
     email: 'nam@example.org',
@@ -96,9 +108,9 @@ test('quên mật khẩu: không lộ email lạ, đổi mật khẩu huỷ phi�
   assert.equal((await call('/auth/login', { email: 'nam@example.org', password: 'new-password-99' })).status, 200);
 
   // Kiểm tra mã hết hạn bị từ chối
-  run("UPDATE auth_otps SET created_at = datetime('now', '-5 minutes')");
+  await run("UPDATE auth_otps SET created_at = to_char((CURRENT_TIMESTAMP - INTERVAL '5 minutes') AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI:SS')");
   const forgot2 = await (await call('/auth/forgot-password', { email: 'nam@example.org' })).json();
-  run("UPDATE auth_otps SET expires_at = '2000-01-01T00:00:00.000Z'");
+  await run("UPDATE auth_otps SET expires_at = '2000-01-01T00:00:00.000Z'");
   const expired = await call('/auth/reset-password', {
     email: 'nam@example.org',
     code: forgot2.devCode,

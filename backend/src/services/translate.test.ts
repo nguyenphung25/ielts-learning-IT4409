@@ -1,13 +1,16 @@
-import { beforeEach, mock, test } from 'node:test';
+import { after, beforeEach, mock, test } from 'node:test';
 import assert from 'node:assert/strict';
 
 process.env.DB_PATH = ':memory:';
 for (const name of ['TRANSLATE_PROVIDER', 'HYMT_BASE_URL', 'HYMT_MODEL', 'HYMT_API_KEY', 'HYMT_PROMPT_STYLE']) delete process.env[name];
 const { migrate } = await import('../db/migrate.ts');
-const { run } = await import('../db/index.ts');
+const { closeDb, run } = await import('../db/index.ts');
 const service = await import('./translate.ts');
 const { buildPrompt } = await import('./translate/hymt.ts');
-migrate();
+await migrate();
+after(async () => {
+  await closeDb();
+});
 
 const calls: string[] = [];
 let down: string[] = [];
@@ -31,9 +34,9 @@ mock.method(globalThis, 'fetch', async (input: string | URL, init?: RequestInit)
 
 const hymt = { hymtBaseUrl: 'http://localhost:8080/v1', hymtModel: 'hy-mt' };
 
-beforeEach(() => {
-  run("DELETE FROM settings WHERE key <> 'allow_registration'");
-  run('DELETE FROM translation_cache');
+beforeEach(async () => {
+  await run("DELETE FROM settings WHERE key <> 'allow_registration'");
+  await run('DELETE FROM translation_cache');
   service.resetProviderHealth();
   calls.length = 0;
   down = [];
@@ -45,21 +48,21 @@ test('mẫu prompt theo phiên bản model', () => {
 });
 
 test('chế độ tự động: Hy-MT khi có cấu hình, hỏng thì Google rồi MyMemory', async () => {
-  assert.equal(service.resolveProvider(), 'google');
-  service.updateTranslateConfig(hymt);
-  assert.equal(service.resolveProvider(), 'hymt');
-  assert.equal(service.resolveProvider('google'), 'google');
+  assert.equal(await service.resolveProvider(), 'google');
+  await service.updateTranslateConfig(hymt);
+  assert.equal(await service.resolveProvider(), 'hymt');
+  assert.equal(await service.resolveProvider('google'), 'google');
   assert.equal(await service.translate('one'), 'h:one');
 
   down = ['hymt'];
   assert.equal(await service.translate('two'), 'g:two');
-  assert.equal(service.providerStatus().hymtAvailable, false);
+  assert.equal((await service.providerStatus()).hymtAvailable, false);
 
   down = ['google'];
   assert.equal(await service.translate('three'), 'm:three');
   down = ['google', 'mymemory'];
   service.resetProviderHealth();
-  service.updateTranslateConfig({ translateProvider: 'google' });
+  await service.updateTranslateConfig({ translateProvider: 'google' });
   assert.equal(await service.translate('four'), '');
 });
 
@@ -69,18 +72,18 @@ test('dịch nhiều đoạn: giữ thứ tự, gộp đoạn trùng và dùng l
   assert.deepEqual(await service.translateBatch(['b', 'a']), ['g:b', 'g:a']);
   assert.equal(calls.length, 1);
   // Cache của Hy-MT tách riêng với dịch máy
-  service.updateTranslateConfig(hymt);
+  await service.updateTranslateConfig(hymt);
   assert.equal(await service.translate('a'), 'h:a');
 });
 
-test('khoá API luôn được che và không đi theo sang máy chủ model khác', () => {
-  const saved = service.updateTranslateConfig({ ...hymt, hymtApiKey: 'sk-secret-123456' });
+test('khoá API luôn được che và không đi theo sang máy chủ model khác', async () => {
+  const saved = await service.updateTranslateConfig({ ...hymt, hymtApiKey: 'sk-secret-123456' });
   assert.equal(saved.hasApiKey, true);
   assert.equal(saved.hymtApiKey, '••••3456');
   assert.equal(JSON.stringify(saved).includes('sk-secret'), false);
-  service.updateTranslateConfig({ hymtApiKey: saved.hymtApiKey });
-  assert.equal(service.getTranslateConfig().hymtApiKey, 'sk-secret-123456');
-  service.updateTranslateConfig({ hymtBaseUrl: 'http://other:8000/v1' });
-  assert.equal(service.publicTranslateConfig().hasApiKey, false);
-  assert.throws(() => service.updateTranslateConfig({ hymtBaseUrl: 'file:///etc/passwd' }));
+  await service.updateTranslateConfig({ hymtApiKey: saved.hymtApiKey });
+  assert.equal((await service.getTranslateConfig()).hymtApiKey, 'sk-secret-123456');
+  await service.updateTranslateConfig({ hymtBaseUrl: 'http://other:8000/v1' });
+  assert.equal((await service.publicTranslateConfig()).hasApiKey, false);
+  await assert.rejects(() => service.updateTranslateConfig({ hymtBaseUrl: 'file:///etc/passwd' }));
 });

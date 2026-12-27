@@ -28,12 +28,12 @@ export interface Item {
 }
 
 interface TopicService {
-  getTopicWords(slug: string, userId?: number): Array<{
+  getTopicWords(slug: string, userId?: number): Promise<Array<{
     word: string;
     meaningVi: string;
     ipa: string;
     example: string;
-  }>;
+  }>>;
   TopicNotFoundError?: new (message: string) => Error;
 }
 
@@ -65,17 +65,17 @@ function distractors(pool: string[], answer: string, count: number): string[] {
   return shuffle(unique).slice(0, count);
 }
 
-export function loadItems(
+export async function loadItems(
   userId: number,
   source: 'notebook' | 'topic',
   topicSlug?: string,
   filter: NotebookFilter = 'all',
-): Item[] {
+): Promise<Item[]> {
   if (source === 'topic') {
     if (!topicSlug) throw new HttpError(400, 'Vui lòng chọn một chủ đề');
     if (!topics) throw new HttpError(503, 'Tính năng chủ đề chưa được ghép vào ứng dụng');
     try {
-      return topics.getTopicWords(topicSlug, userId).map((word) => ({
+      return (await topics.getTopicWords(topicSlug, userId)).map((word) => ({
         wordId: null,
         word: word.word,
         meaningVi: word.meaningVi,
@@ -91,7 +91,7 @@ export function loadItems(
     }
   }
 
-  return all<{
+  return (await all<{
     id: number;
     word: string;
     meaning_vi: string;
@@ -102,7 +102,7 @@ export function loadItems(
     `SELECT id, word, meaning_vi, ipa, audio, sentence
      FROM words WHERE user_id = ? AND trim(meaning_vi) != '' AND known = 0${FILTER_SQL[filter]}`,
     userId,
-  ).map((row) => ({
+  )).map((row) => ({
     wordId: row.id,
     word: row.word,
     meaningVi: row.meaning_vi,

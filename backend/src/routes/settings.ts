@@ -3,7 +3,9 @@ import { uid } from '../lib/auth.ts';
 import { getUserSettings, settingsSchema, updateUserSettings } from '../services/settings.ts';
 
 export const settingsRouter = Router();
-settingsRouter.get('/settings', (_req, res) => res.json(getUserSettings(uid(res))));
-settingsRouter.put('/settings', (req, res) => {
-  res.json(updateUserSettings(uid(res), settingsSchema.parse(req.body)));
+settingsRouter.get('/settings', async (_req, res) => {
+  res.json(await getUserSettings(uid(res)));
+});
+settingsRouter.put('/settings', async (req, res) => {
+  res.json(await updateUserSettings(uid(res), settingsSchema.parse(req.body)));
 });

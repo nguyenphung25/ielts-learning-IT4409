@@ -1,5 +1,5 @@
 import { PSEUDOWORDS } from '../data/pseudowords.ts';
-import { all, get, run } from '../db/index.ts';
+import { all, get } from '../db/index.ts';
 import { HttpError } from '../lib/errors.ts';
 import { ieltsBand, ngslLemma, ngslLemmaRank, ngslLemmas, ngslRank, type Cefr } from '../lib/ngsl.ts';
 import { baseForms, uncommonWords } from '../lib/wordnet.ts';
@@ -49,22 +49,23 @@ export interface PlacementResult {
 }
 
 /** Từ đơn ngoài NGSL lấy từ bộ chủ đề dùng chung (bộ riêng của người học không thành đề của người khác). */
-function topicPool(): string[] {
-  return all<{ word: string }>(
+async function topicPool(): Promise<string[]> {
+  const rows = await all<{ word: string }>(
     `SELECT DISTINCT lower(tw.word) AS word FROM topic_words tw
      JOIN topics t ON t.id = tw.topic_id WHERE t.user_id IS NULL`,
-  ).map((row) => row.word).filter((word) => /^[a-z]{4,}$/.test(word) && ngslRank(word) === null);
+  );
+  return rows.map((row) => row.word).filter((word) => /^[a-z]{4,}$/.test(word) && ngslRank(word) === null);
 }
 
 const outsideNgsl = (word: string) =>
   ngslRank(word) === null && baseForms(word).every((form) => ngslRank(form.lemma) === null);
 
-export function createTest() {
+export async function createTest() {
   // Bỏ hư từ ngắn (the, and…) — ai cũng biết, không đo được gì
   const lemmas = ngslLemmas().filter((item) => /^[a-z]{4,}$/.test(item.word));
   const pick = (from: number, to: number) =>
     shuffle(lemmas.filter((item) => item.rank >= from && item.rank <= to)).slice(0, PER_BAND).map((item) => item.word);
-  const pool = topicPool();
+  const pool = await topicPool();
   const taken = new Set(pool);
   const uncommon: string[] = [];
   for (const word of shuffle([...uncommonWords()])) {
@@ -121,8 +122,8 @@ export function scoreAnswers(answers: { band: BandKey | 'pseudo'; known: boolean
   };
 }
 
-export function submitResult(userId: number, answers: Answer[]): PlacementResult {
-  const academic = new Set(topicPool());
+export async function submitResult(userId: number, answers: Answer[]): Promise<PlacementResult> {
+  const academic = new Set(await topicPool());
   const uncommon = new Set(uncommonWords().filter((word) => !academic.has(word)));
   const unique = new Map(answers.map((answer) => [answer.word.trim().toLowerCase(), answer.known]));
   const graded: { band: BandKey | 'pseudo'; known: boolean }[] = [];
@@ -134,9 +135,9 @@ export function submitResult(userId: number, answers: Answer[]): PlacementResult
     throw new HttpError(400, 'Câu trả lời không khớp đề kiểm tra, hãy làm lại bài');
   }
   const result = scoreAnswers(graded);
-  const inserted = run(
+  const row = (await get<{ created_at: string }>(
     `INSERT INTO placement_results (user_id, est_vocab, cefr, band, real_yes, pseudo_yes, details_json)
-     VALUES (?, ?, ?, ?, ?, ?, ?)`,
+     VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING created_at`,
     userId,
     result.estVocab,
     result.cefr,
@@ -149,16 +150,12 @@ export function submitResult(userId: number, answers: Answer[]): PlacementResult
       falseAlarm: result.falseAlarm,
       warning: result.warning,
     }),
-  );
-  const row = get<{ created_at: string }>(
-    'SELECT created_at FROM placement_results WHERE id = ?',
-    Number(inserted.lastInsertRowid),
-  )!;
+  ))!;
   return { ...result, createdAt: row.created_at };
 }
 
-export function lastResult(userId: number): PlacementResult | null {
-  const row = get<{
+export async function lastResult(userId: number): Promise<PlacementResult | null> {
+  const row = await get<{
     est_vocab: number;
     cefr: Cefr;
     band: string;

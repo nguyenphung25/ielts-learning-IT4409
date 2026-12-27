@@ -13,24 +13,27 @@ import { warmup } from './review.ts';
  * Thông báo đẩy (Web Push, VAPID): máy chủ định kỳ nhắc ôn tập, kể cả khi người học đã đóng tab.
  * Khoá VAPID lấy từ biến môi trường, không có thì tự sinh một lần và lưu trong bảng app_kv.
  */
-export function getVapid() {
+export async function getVapid() {
   const env = process.env;
   if (env.VAPID_PUBLIC_KEY && env.VAPID_PRIVATE_KEY) {
     return { publicKey: env.VAPID_PUBLIC_KEY, privateKey: env.VAPID_PRIVATE_KEY };
   }
-  const read = () => get<{ value: string }>("SELECT value FROM app_kv WHERE key = 'vapid'")?.value;
-  let stored = read();
+  const read = async () => (await get<{ value: string }>("SELECT value FROM app_kv WHERE key = 'vapid'"))?.value;
+  let stored = await read();
   if (!stored) {
-    run("INSERT OR IGNORE INTO app_kv (key, value) VALUES ('vapid', ?)", JSON.stringify(generateVAPIDKeys()));
-    stored = read()!;
+    await run(
+      "INSERT INTO app_kv (key, value) VALUES ('vapid', ?) ON CONFLICT (key) DO NOTHING",
+      JSON.stringify(generateVAPIDKeys()),
+    );
+    stored = (await read())!;
   }
   return JSON.parse(stored) as { publicKey: string; privateKey: string };
 }
 
-const vapidDetails = () => ({
+const vapidDetails = async () => ({
   // Apple từ chối subject dạng localhost; khi triển khai nên đặt VAPID_SUBJECT là email thật
   subject: process.env.VAPID_SUBJECT || 'mailto:ielts-learn@example.com',
-  ...getVapid(),
+  ...(await getVapid()),
 });
 
 /**
@@ -84,21 +87,21 @@ export type PushSubscriptionInput = z.infer<typeof subscriptionSchema>;
 
 const MAX_DEVICES = 10;
 
-export function pushStatus(userId: number) {
-  const row = get<{ n: number }>('SELECT COUNT(*) AS n FROM push_subscriptions WHERE user_id = ?', userId)!;
+export async function pushStatus(userId: number) {
+  const row = (await get<{ n: number }>('SELECT COUNT(*) AS n FROM push_subscriptions WHERE user_id = ?', userId))!;
   return { subscriptions: row.n };
 }
 
-export function subscribe(userId: number, input: PushSubscriptionInput, userAgent = '') {
+export async function subscribe(userId: number, input: PushSubscriptionInput, userAgent = '') {
   const sub = subscriptionSchema.parse(input);
   // Cùng một trình duyệt đổi tài khoản → thiết bị chuyển sang người đăng nhập sau
-  run(
+  await run(
     `INSERT INTO push_subscriptions (user_id, endpoint, p256dh, auth, user_agent) VALUES (?, ?, ?, ?, ?)
-     ON CONFLICT(endpoint) DO UPDATE SET user_id = excluded.user_id, p256dh = excluded.p256dh,
-       auth = excluded.auth, user_agent = excluded.user_agent`,
+     ON CONFLICT (endpoint) DO UPDATE SET user_id = EXCLUDED.user_id, p256dh = EXCLUDED.p256dh,
+       auth = EXCLUDED.auth, user_agent = EXCLUDED.user_agent`,
     userId, sub.endpoint, sub.keys.p256dh, sub.keys.auth, userAgent.slice(0, 300),
   );
-  run(
+  await run(
     `DELETE FROM push_subscriptions WHERE user_id = ? AND id NOT IN
        (SELECT id FROM push_subscriptions WHERE user_id = ? ORDER BY id DESC LIMIT ?)`,
     userId, userId, MAX_DEVICES,
@@ -106,8 +109,8 @@ export function subscribe(userId: number, input: PushSubscriptionInput, userAgen
   return pushStatus(userId);
 }
 
-export function unsubscribe(userId: number, endpoint: string) {
-  run('DELETE FROM push_subscriptions WHERE endpoint = ? AND user_id = ?', endpoint, userId);
+export async function unsubscribe(userId: number, endpoint: string) {
+  await run('DELETE FROM push_subscriptions WHERE endpoint = ? AND user_id = ?', endpoint, userId);
   return pushStatus(userId);
 }
 
@@ -120,22 +123,23 @@ export interface PushPayload {
 
 /** Gửi tới mọi thiết bị của một người dùng; xoá đăng ký đã hết hạn (404/410). */
 export async function sendToUser(userId: number, payload: PushPayload) {
-  const subs = all<{ id: number; endpoint: string; p256dh: string; auth: string }>(
+  const subs = await all<{ id: number; endpoint: string; p256dh: string; auth: string }>(
     'SELECT id, endpoint, p256dh, auth FROM push_subscriptions WHERE user_id = ?', userId);
   let sent = 0;
   let failed = 0;
+  const details = subs.length ? await vapidDetails() : undefined;
   await Promise.all(subs.map(async (s) => {
     try {
       await sendNotification(
         { endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } },
         JSON.stringify(payload),
-        { TTL: 3600, urgency: 'normal', timeout: 10_000, agent, vapidDetails: vapidDetails() },
+        { TTL: 3600, urgency: 'normal', timeout: 10_000, agent, vapidDetails: details! },
       );
       sent++;
     } catch (err) {
       failed++;
       const code = (err as { statusCode?: number }).statusCode;
-      if (code === 404 || code === 410) run('DELETE FROM push_subscriptions WHERE id = ?', s.id);
+      if (code === 404 || code === 410) await run('DELETE FROM push_subscriptions WHERE id = ?', s.id);
       else console.warn('[push] gửi lỗi', code ?? '', (err as Error).message);
     }
   }));
@@ -143,7 +147,7 @@ export async function sendToUser(userId: number, payload: PushPayload) {
 }
 
 export async function sendTestPush(userId: number) {
-  if (!pushStatus(userId).subscriptions) throw new HttpError(400, 'Chưa có thiết bị nào bật thông báo');
+  if (!(await pushStatus(userId)).subscriptions) throw new HttpError(400, 'Chưa có thiết bị nào bật thông báo');
   const result = await sendToUser(userId, {
     title: '🔔 Đã bật nhắc nhở',
     body: 'IELTS Learn sẽ nhắc khi có thẻ cần ôn (tối đa 2 lần/ngày, 8h–22h).',
@@ -161,13 +165,13 @@ const RULES = { fromHour: 8, toHour: 22, maxPerDay: 2, gapHours: 3, minDue: 3 };
 const hourOf = (now: Date) =>
   Number(new Intl.DateTimeFormat('en-GB', { hour: '2-digit', hourCycle: 'h23', timeZone: config.tz }).format(now));
 
-export function reminderFor(userId: number, now = new Date()): PushPayload | null {
-  const due = warmup(userId).totalDue;
+export async function reminderFor(userId: number, now = new Date()): Promise<PushPayload | null> {
+  const due = (await warmup(userId)).totalDue;
   if (due >= RULES.minDue) {
     return { title: `🧠 ${due} thẻ cần ôn`, body: 'Ôn nhanh vài phút để giữ chúng trong trí nhớ.', url: '/review', tag: 'ielts-learn-review' };
   }
   if (hourOf(now) >= 20) {
-    const today = get<{ new_words: number }>('SELECT new_words FROM activity WHERE user_id = ? AND day = ?', userId, localDay(now));
+    const today = await get<{ new_words: number }>('SELECT new_words FROM activity WHERE user_id = ? AND day = ?', userId, localDay(now));
     if (!today?.new_words) {
       return { title: '🌙 Học vài từ mới trước khi ngủ', body: 'Giấc ngủ giúp bạn nhớ lâu hơn.', url: '/', tag: 'ielts-learn-evening' };
     }
@@ -179,15 +183,16 @@ export async function checkReminders(now = new Date()) {
   const hour = hourOf(now);
   if (hour < RULES.fromHour || hour >= RULES.toHour) return;
   const day = localDay(now);
-  for (const { user_id: userId } of all<{ user_id: number }>('SELECT DISTINCT user_id FROM push_subscriptions')) {
+  const users = await all<{ user_id: number }>('SELECT DISTINCT user_id FROM push_subscriptions');
+  for (const { user_id: userId } of users) {
     try {
-      const log = get<{ n: number; last: string | null }>(
-        'SELECT COUNT(*) AS n, MAX(sent_at) AS last FROM push_log WHERE user_id = ? AND day = ?', userId, day)!;
+      const log = (await get<{ n: number; last: string | null }>(
+        'SELECT COUNT(*) AS n, MAX(sent_at) AS last FROM push_log WHERE user_id = ? AND day = ?', userId, day))!;
       if (log.n >= RULES.maxPerDay) continue;
       if (log.last && now.getTime() - Date.parse(`${log.last.replace(' ', 'T')}Z`) < RULES.gapHours * 3600_000) continue;
-      const payload = reminderFor(userId, now);
+      const payload = await reminderFor(userId, now);
       if (payload && (await sendToUser(userId, payload)).sent) {
-        run('INSERT INTO push_log (user_id, day) VALUES (?, ?)', userId, day);
+        await run('INSERT INTO push_log (user_id, day) VALUES (?, ?)', userId, day);
       }
     } catch (err) {
       console.warn('[push] lỗi kiểm tra người dùng', userId, (err as Error).message);

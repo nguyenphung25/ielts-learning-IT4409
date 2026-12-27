@@ -295,15 +295,15 @@ export async function searchVideos(q: string): Promise<VideoCard[]> {
   return (await searchVideosPage(q)).items;
 }
 
-export function saveVideoMeta(v: { id: string; title: string; channel: string; durationSec: number }) {
-  run(
+export async function saveVideoMeta(v: { id: string; title: string; channel: string; durationSec: number }) {
+  await run(
     `INSERT INTO videos (id, title, channel, thumbnail, duration_sec) VALUES (?, ?, ?, ?, ?)
      ON CONFLICT(id) DO UPDATE SET title = excluded.title, channel = excluded.channel, duration_sec = excluded.duration_sec`,
     v.id, v.title, v.channel, thumbOf(v.id), v.durationSec,
   );
 }
 
-export function getVideoMeta(id: string) {
+export async function getVideoMeta(id: string) {
   return get<{ id: string; title: string; channel: string; thumbnail: string; duration_sec: number }>(
     'SELECT * FROM videos WHERE id = ?', id,
   );

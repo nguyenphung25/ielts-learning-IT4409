@@ -4,10 +4,10 @@ import { listUpgrades, wordProfile } from '../services/profile.ts';
 
 export const profileRouter = Router();
 
-profileRouter.get('/profile/:term', (req, res) => {
-  res.json({ profile: wordProfile(uid(res), req.params.term) });
+profileRouter.get('/profile/:term', async (req, res) => {
+  res.json({ profile: await wordProfile(uid(res), req.params.term) });
 });
 
-profileRouter.get('/practice/upgrades', (_req, res) => {
-  res.json({ items: listUpgrades(uid(res)) });
+profileRouter.get('/practice/upgrades', async (_req, res) => {
+  res.json({ items: await listUpgrades(uid(res)) });
 });

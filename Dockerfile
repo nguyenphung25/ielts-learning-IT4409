@@ -16,14 +16,14 @@ COPY frontend/package.json frontend/
 RUN npm ci --omit=dev --workspace backend
 
 FROM node:24-bookworm-slim
-ENV NODE_ENV=production PORT=4000 DB_PATH=/data/app.db TZ=Asia/Ho_Chi_Minh
+# Kết nối PostgreSQL qua biến môi trường DATABASE_URL (file ghi âm Fluency lưu trực tiếp trong cột BYTEA, không cần persistent volume)
+ENV NODE_ENV=production PORT=4000 TZ=Asia/Ho_Chi_Minh
 WORKDIR /app
 COPY --from=prod-deps /app/node_modules ./node_modules
 COPY backend/package.json ./backend/
 COPY backend/src ./backend/src
 COPY backend/data/ ./backend/data/
 COPY --from=build /app/frontend/dist ./frontend/dist
-RUN mkdir -p /data && chown node:node /data
 USER node
 EXPOSE 4000
 CMD ["node", "backend/src/index.ts"]

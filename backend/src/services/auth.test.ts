@@ -1,9 +1,13 @@
-import { test } from 'node:test';
+import { after, test } from 'node:test';
 import assert from 'node:assert/strict';
 
 process.env.DB_PATH = ':memory:'; // test chạy trên database tạm, không đụng dữ liệu thật
 const { migrate } = await import('../db/migrate.ts');
-migrate();
+const { closeDb } = await import('../db/index.ts');
+await migrate();
+after(async () => {
+  await closeDb();
+});
 const { ensureDefaultAdmin, hashPassword, register, verifyPassword } = await import('./auth.ts');
 
 test('băm rồi kiểm tra đúng mật khẩu', async () => {

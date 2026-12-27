@@ -52,11 +52,11 @@ const oneOf = <T extends string>(list: readonly T[], value: string | undefined, 
   list.find((item) => item === value) ?? fallback;
 
 /** Cấu hình admin lưu trong bảng settings, thiếu khoá nào thì lấy biến môi trường. */
-export function getTranslateConfig(): TranslateConfig {
-  const stored = new Map(
-    all<{ key: string; value: string }>("SELECT key, value FROM settings WHERE key LIKE 'hymt_%' OR key = 'translate_provider'")
-      .map((row) => [row.key, row.value]),
+export async function getTranslateConfig(): Promise<TranslateConfig> {
+  const rows = await all<{ key: string; value: string }>(
+    "SELECT key, value FROM settings WHERE key LIKE 'hymt_%' OR key = 'translate_provider'",
   );
+  const stored = new Map(rows.map((row) => [row.key, row.value]));
   const env = process.env;
   const envBaseUrl = env.HYMT_BASE_URL?.trim() ?? '';
   const hymtBaseUrl = stored.get(KEYS.hymtBaseUrl) ?? envBaseUrl;
@@ -78,8 +78,8 @@ const toHymt = (c: TranslateConfig): HymtConfig => ({
 });
 
 /** Bản trả cho trình duyệt: khoá API chỉ hiện dạng che. */
-export function publicTranslateConfig() {
-  const c = getTranslateConfig();
+export async function publicTranslateConfig() {
+  const c = await getTranslateConfig();
   const key = c.hymtApiKey;
   return {
     ...c,
@@ -89,17 +89,21 @@ export function publicTranslateConfig() {
   };
 }
 
-export function updateTranslateConfig(patch: TranslatePatch) {
+export async function updateTranslateConfig(patch: TranslatePatch) {
   const next = translatePatchSchema.parse(patch);
   // Gửi lại khoá đã che → giữ khoá cũ
   if (next.hymtApiKey?.startsWith(MASK)) delete next.hymtApiKey;
   // Đổi máy chủ model mà không nhập khoá mới → không gửi khoá cũ sang máy chủ khác
-  if (next.hymtBaseUrl !== undefined && next.hymtApiKey === undefined && next.hymtBaseUrl !== getTranslateConfig().hymtBaseUrl) {
+  if (
+    next.hymtBaseUrl !== undefined
+    && next.hymtApiKey === undefined
+    && next.hymtBaseUrl !== (await getTranslateConfig()).hymtBaseUrl
+  ) {
     next.hymtApiKey = '';
   }
-  tx(() => {
+  await tx(async () => {
     for (const [field, value] of Object.entries(next)) {
-      run(
+      await run(
         'INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value',
         KEYS[field as keyof TranslateConfig],
         value,
@@ -120,24 +124,25 @@ export function resetProviderHealth() {
   googleDownUntil = 0;
 }
 
-export function resolveProvider(choice?: ProviderChoice, config = getTranslateConfig()): 'google' | 'hymt' {
-  if ((choice ?? config.translateProvider) === 'google') return 'google';
-  return isHymtConfigured(toHymt(config)) && Date.now() >= hymtDownUntil ? 'hymt' : 'google';
+export async function resolveProvider(choice?: ProviderChoice, config?: TranslateConfig): Promise<'google' | 'hymt'> {
+  const cfg = config ?? (await getTranslateConfig());
+  if ((choice ?? cfg.translateProvider) === 'google') return 'google';
+  return isHymtConfigured(toHymt(cfg)) && Date.now() >= hymtDownUntil ? 'hymt' : 'google';
 }
 
-export function providerStatus() {
-  const config = getTranslateConfig();
+export async function providerStatus() {
+  const config = await getTranslateConfig();
   return {
     selected: config.translateProvider,
-    active: resolveProvider(undefined, config),
+    active: await resolveProvider(undefined, config),
     hymtConfigured: isHymtConfigured(toHymt(config)),
     hymtAvailable: Date.now() >= hymtDownUntil,
     googleAvailable: Date.now() >= googleDownUntil,
   };
 }
 
-export function testHymt(override: TranslatePatch = {}) {
-  const saved = getTranslateConfig();
+export async function testHymt(override: TranslatePatch = {}) {
+  const saved = await getTranslateConfig();
   const next = { ...saved, ...translatePatchSchema.parse(override) };
   if (override.hymtApiKey === undefined || override.hymtApiKey.startsWith(MASK)) {
     next.hymtApiKey = next.hymtBaseUrl === saved.hymtBaseUrl ? saved.hymtApiKey : '';
@@ -145,25 +150,32 @@ export function testHymt(override: TranslatePatch = {}) {
   return hymtHealth(toHymt(next));
 }
 
-const readCache = (key: string) => get<{ result: string }>('SELECT result FROM translation_cache WHERE text = ?', key)?.result;
+const readCache = async (key: string) =>
+  (await get<{ result: string }>('SELECT result FROM translation_cache WHERE text = ?', key))?.result;
 const writeCache = (key: string, result: string) =>
-  run('INSERT OR REPLACE INTO translation_cache (text, result) VALUES (?, ?)', key, result);
+  run(
+    'INSERT INTO translation_cache (text, result) VALUES (?, ?) ON CONFLICT (text) DO UPDATE SET result = excluded.result',
+    key,
+    result,
+  );
 
 // Bản dịch Google/MyMemory dùng khoá là chính văn bản; Hy-MT tách theo máy chủ + model + mẫu prompt
 const hymtKey = (c: TranslateConfig, text: string) =>
   ['hymt', c.hymtBaseUrl, c.hymtModel, c.hymtPromptStyle, text].join('\u0001');
 
 /** Lấy từ cache vào `out`, trả về những đoạn còn thiếu. */
-function fromCache(texts: string[], keyOf: (t: string) => string, out: Map<string, string>) {
-  return texts.filter((text) => {
-    const hit = readCache(keyOf(text));
+async function fromCache(texts: string[], keyOf: (t: string) => string, out: Map<string, string>) {
+  const missing: string[] = [];
+  for (const text of texts) {
+    const hit = await readCache(keyOf(text));
     if (hit !== undefined) out.set(text, hit);
-    return hit === undefined;
-  });
+    else missing.push(text);
+  }
+  return missing;
 }
 
 async function viaHymt(texts: string[], config: TranslateConfig, out: Map<string, string>) {
-  const queue = fromCache(texts, (t) => hymtKey(config, t), out);
+  const queue = await fromCache(texts, (t) => hymtKey(config, t), out);
   // Model cục bộ thường chạy một GPU/CPU → tối đa 2 câu cùng lúc
   const worker = async () => {
     while (queue.length && Date.now() >= hymtDownUntil) {
@@ -171,7 +183,7 @@ async function viaHymt(texts: string[], config: TranslateConfig, out: Map<string
       try {
         const result = await hymtTranslate(text, toHymt(config));
         out.set(text, result);
-        writeCache(hymtKey(config, text), result);
+        await writeCache(hymtKey(config, text), result);
       } catch (err) {
         hymtDownUntil = Date.now() + COOLDOWN_MS;
         console.warn('[translate] Hy-MT lỗi, chuyển sang dịch máy:', (err as Error).message);
@@ -182,18 +194,18 @@ async function viaHymt(texts: string[], config: TranslateConfig, out: Map<string
 }
 
 async function viaMachine(texts: string[], out: Map<string, string>) {
-  const missing = fromCache(texts, (t) => t, out);
+  const missing = await fromCache(texts, (t) => t, out);
   if (!missing.length) return;
-  const save = (text: string, result: string) => {
+  const save = async (text: string, result: string) => {
     if (!result) return;
     out.set(text, result);
-    writeCache(text, result);
+    await writeCache(text, result);
   };
 
   if (Date.now() >= googleDownUntil) {
     try {
       const results = await googleTranslateBatch(missing);
-      missing.forEach((text, i) => save(text, results[i]));
+      for (let i = 0; i < missing.length; i++) await save(missing[i], results[i]);
       return;
     } catch (err) {
       googleDownUntil = Date.now() + COOLDOWN_MS;
@@ -203,7 +215,7 @@ async function viaMachine(texts: string[], out: Map<string, string>) {
   let failures = 0;
   for (const text of missing) {
     try {
-      save(text, await mymemoryTranslate(text));
+      await save(text, await mymemoryTranslate(text));
       failures = 0;
     } catch {
       if (++failures >= 3) break;
@@ -216,13 +228,13 @@ export async function translateBatch(texts: string[], opts: { provider?: Provide
   const keys = texts.map((t) => t.trim());
   const unique = [...new Set(keys.filter(Boolean))];
   const out = new Map<string, string>();
-  const config = getTranslateConfig();
-  if (resolveProvider(opts.provider, config) === 'hymt') await viaHymt(unique, config, out);
+  const config = await getTranslateConfig();
+  if ((await resolveProvider(opts.provider, config)) === 'hymt') await viaHymt(unique, config, out);
   await viaMachine(unique.filter((t) => !out.has(t)), out);
   return keys.map((k) => out.get(k) ?? '');
 }
 
-/** Dịch một đoạn, có cache trong SQLite. Lỗi mạng trả về chuỗi rỗng để không làm gián đoạn popover. */
+/** Dịch một đoạn, có cache trong PostgreSQL. Lỗi mạng trả về chuỗi rỗng để không làm gián đoạn popover. */
 export async function translate(text: string): Promise<string> {
   return (await translateBatch([text]))[0];
 }

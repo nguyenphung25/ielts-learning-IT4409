@@ -24,7 +24,7 @@ export interface WordRow {
   created_at: string;
 }
 
-/** Chuyển dữ liệu cột snake_case từ SQLite sang camelCase cho frontend. */
+/** Chuyển dữ liệu cột snake_case từ PostgreSQL sang camelCase cho frontend. */
 export function toWord(r: WordRow) {
   return {
     id: r.id,
@@ -60,21 +60,22 @@ export interface SaveWordInput {
   source?: 'video' | 'manual' | 'topic';
 }
 
-export function findWord(userId: number, word: string) {
+export async function findWord(userId: number, word: string) {
   return get<WordRow>('SELECT * FROM words WHERE user_id = ? AND word = ?', userId, word.toLowerCase().trim());
 }
 
 /** Lưu từ vào sổ của người dùng; nếu đã có thì không tạo trùng và trả về created: false. */
-export function saveWord(userId: number, input: SaveWordInput) {
+export async function saveWord(userId: number, input: SaveWordInput) {
   const word = input.word.toLowerCase().trim();
   if (!word) throw new HttpError(400, 'Thiếu từ');
 
-  const existing = findWord(userId, word);
+  const existing = await findWord(userId, word);
   if (existing) return { word: toWord(existing), created: false };
 
-  const r = run(
+  const row = (await get<WordRow>(
     `INSERT INTO words (user_id, word, meaning_vi, ipa, audio, pos, definition, sentence, sentence_vi, video_id, video_time, source)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+     RETURNING *`,
     userId,
     word,
     input.meaningVi ?? '',
@@ -87,9 +88,8 @@ export function saveWord(userId: number, input: SaveWordInput) {
     input.videoId ?? null,
     input.videoTime ?? null,
     input.source ?? 'video',
-  );
-  addXp(userId, XP.newWord, 'new_words');
-  const row = get<WordRow>('SELECT * FROM words WHERE id = ?', Number(r.lastInsertRowid))!;
+  ))!;
+  await addXp(userId, XP.newWord, 'new_words');
   return { word: toWord(row), created: true };
 }
 
@@ -99,7 +99,7 @@ const SORTS = {
   due: 'due ASC',
 } as const;
 
-export function listWords(
+export async function listWords(
   userId: number,
   p: { q?: string; status?: 'new' | 'learning' | 'known'; sort?: keyof typeof SORTS; source?: WordRow['source'] },
 ) {
@@ -107,7 +107,7 @@ export function listWords(
   const params: (string | number)[] = [userId];
 
   if (p.q) {
-    where.push('(word LIKE ? OR meaning_vi LIKE ?)');
+    where.push('(word ILIKE ? OR meaning_vi ILIKE ?)');
     params.push(`%${p.q}%`, `%${p.q}%`);
   }
   if (p.status === 'new') where.push('known = 0 AND state = 0');
@@ -120,35 +120,35 @@ export function listWords(
 
   // ORDER BY lấy từ bảng SORTS cố định để tránh SQL injection
   const order = SORTS[p.sort ?? 'newest'];
-  const rows = all<WordRow>(
+  const rows = await all<WordRow>(
     `SELECT * FROM words WHERE ${where.join(' AND ')} ORDER BY ${order} LIMIT 500`,
     ...params,
   );
   return { items: rows.map(toWord), total: rows.length };
 }
 
-export function updateWord(
+export async function updateWord(
   userId: number,
   id: number,
   p: { meaningVi?: string; note?: string; known?: boolean },
 ) {
-  const row = get<WordRow>('SELECT * FROM words WHERE id = ? AND user_id = ?', id, userId);
+  const row = await get<WordRow>('SELECT * FROM words WHERE id = ? AND user_id = ?', id, userId);
   if (!row) throw new HttpError(404, 'Không tìm thấy từ');
 
-  run(
-    'UPDATE words SET meaning_vi = ?, note = ?, known = ? WHERE id = ? AND user_id = ?',
+  const updated = (await get<WordRow>(
+    'UPDATE words SET meaning_vi = ?, note = ?, known = ? WHERE id = ? AND user_id = ? RETURNING *',
     p.meaningVi ?? row.meaning_vi,
     p.note ?? row.note,
     p.known === undefined ? row.known : p.known ? 1 : 0,
     id,
     userId,
-  );
-  return toWord(get<WordRow>('SELECT * FROM words WHERE id = ?', id)!);
+  ))!;
+  return toWord(updated);
 }
 
-export function deleteWord(userId: number, id: number) {
+export async function deleteWord(userId: number, id: number) {
   // Luôn kèm user_id để không cho xoá từ của người dùng khác
-  const r = run('DELETE FROM words WHERE id = ? AND user_id = ?', id, userId);
+  const r = await run('DELETE FROM words WHERE id = ? AND user_id = ?', id, userId);
   if (!r.changes) throw new HttpError(404, 'Không tìm thấy từ');
 }
 
@@ -176,14 +176,14 @@ function toPhrase(r: PhraseRow) {
   };
 }
 
-export function listPhrases(userId: number, q?: string) {
+export async function listPhrases(userId: number, q?: string) {
   const where = ['user_id = ?'];
   const params: (string | number)[] = [userId];
   if (q) {
-    where.push('(phrase LIKE ? OR meaning_vi LIKE ? OR note LIKE ?)');
+    where.push('(phrase ILIKE ? OR meaning_vi ILIKE ? OR note ILIKE ?)');
     params.push(`%${q}%`, `%${q}%`, `%${q}%`);
   }
-  const rows = all<PhraseRow>(
+  const rows = await all<PhraseRow>(
     `SELECT * FROM phrases WHERE ${where.join(' AND ')} ORDER BY created_at DESC, id DESC LIMIT 500`,
     ...params,
   );
@@ -198,9 +198,10 @@ export async function addPhrase(
   if (!phrase) throw new HttpError(400, 'Thiếu mẫu câu');
   const meaningVi = input.meaningVi?.trim() || (await translate(phrase));
 
-  const r = run(
+  const row = (await get<PhraseRow>(
     `INSERT INTO phrases (user_id, phrase, meaning_vi, note, sentence, video_id, video_time)
-     VALUES (?, ?, ?, ?, ?, ?, ?)`,
+     VALUES (?, ?, ?, ?, ?, ?, ?)
+     RETURNING *`,
     userId,
     phrase,
     meaningVi,
@@ -208,11 +209,11 @@ export async function addPhrase(
     input.sentence?.trim() ?? '',
     input.videoId ?? null,
     input.videoTime ?? null,
-  );
-  return toPhrase(get<PhraseRow>('SELECT * FROM phrases WHERE id = ?', Number(r.lastInsertRowid))!);
+  ))!;
+  return toPhrase(row);
 }
 
-export function deletePhrase(userId: number, id: number) {
-  const r = run('DELETE FROM phrases WHERE id = ? AND user_id = ?', id, userId);
+export async function deletePhrase(userId: number, id: number) {
+  const r = await run('DELETE FROM phrases WHERE id = ? AND user_id = ?', id, userId);
   if (!r.changes) throw new HttpError(404, 'Không tìm thấy mẫu câu');
 }

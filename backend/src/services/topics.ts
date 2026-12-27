@@ -4,10 +4,10 @@ import { readFileSync } from 'node:fs';
 type SqlValue = number | string;
 
 export interface TopicsDatabase {
-  all<T>(sql: string, ...values: SqlValue[]): T[];
-  get<T>(sql: string, ...values: SqlValue[]): T | undefined;
-  run(sql: string, ...values: SqlValue[]): { changes: number | bigint };
-  tx(action: () => void): void;
+  all<T>(sql: string, ...values: SqlValue[]): Promise<T[]>;
+  get<T>(sql: string, ...values: SqlValue[]): Promise<T | undefined>;
+  run(sql: string, ...values: SqlValue[]): Promise<{ changes: number | bigint }>;
+  tx<T>(action: () => Promise<T>): Promise<T>;
 }
 
 interface SeedTopic {
@@ -29,7 +29,7 @@ export interface TopicNotebookInput {
   source: 'topic';
 }
 
-type SaveWord = (userId: number, input: TopicNotebookInput) => { created: boolean };
+type SaveWord = (userId: number, input: TopicNotebookInput) => Promise<{ created: boolean }>;
 
 interface TopicRow {
   id: number;
@@ -72,18 +72,18 @@ export function configureTopics(db: TopicsDatabase, saveWord: SaveWord) {
 }
 
 function getDependencies() {
-  if (!dependencies) throw new Error('Dịch vụ chủ đề chưa được kết nối với SQLite và sổ từ');
+  if (!dependencies) throw new Error('Dịch vụ chủ đề chưa được kết nối với PostgreSQL và sổ từ');
   return dependencies;
 }
 
 /** Nạp dữ liệu sau khi chạy migration, giữ nguyên ID và tiến độ khi nạp lại. */
-export function seedTopics(file: string | URL = seedFile) {
+export async function seedTopics(file: string | URL = seedFile) {
   const { db } = getDependencies();
   const { topics } = JSON.parse(readFileSync(file, 'utf8')) as { topics: SeedTopic[] };
 
-  db.tx(() => {
+  await db.tx(async () => {
     for (const topic of topics) {
-      const row = db.get<{ id: number }>(
+      const row = await db.get<{ id: number }>(
         `INSERT INTO topics (slug, name, name_vi, icon, sort_order) VALUES (?, ?, ?, ?, ?)
          ON CONFLICT(slug) DO UPDATE SET name = excluded.name, name_vi = excluded.name_vi,
            icon = excluded.icon, sort_order = excluded.sort_order
@@ -93,12 +93,12 @@ export function seedTopics(file: string | URL = seedFile) {
       if (!row) throw new Error(`Không lưu được chủ đề ${topic.slug}`);
 
       for (const word of topic.words) {
-        db.run(
+        await db.run(
           `INSERT INTO topic_words (topic_id, word, pos, ipa, meaning_vi, example, example_vi)
            VALUES (?, ?, ?, ?, ?, ?, ?)
            ON CONFLICT(topic_id, word) DO UPDATE SET pos = excluded.pos, ipa = excluded.ipa,
              meaning_vi = excluded.meaning_vi, example = excluded.example, example_vi = excluded.example_vi`,
-          row.id, word.word, word.pos, word.ipa, word.meaningVi, word.example, word.exampleVi,
+          row.id, word.word.trim().toLowerCase(), word.pos, word.ipa, word.meaningVi, word.example, word.exampleVi,
         );
       }
     }
@@ -108,16 +108,16 @@ export function seedTopics(file: string | URL = seedFile) {
 const TOPIC_COLUMNS = 'id, slug, name, name_vi, icon, description, user_id';
 
 /** Chỉ trả bộ chung hoặc bộ riêng của đúng người dùng; bộ của người khác coi như không tồn tại. */
-function topicOr404(db: TopicsDatabase, slug: string, userId?: number): TopicRow {
-  const topic = db.get<TopicRow>(`SELECT ${TOPIC_COLUMNS} FROM topics WHERE slug = ?`, slug);
+async function topicOr404(db: TopicsDatabase, slug: string, userId?: number): Promise<TopicRow> {
+  const topic = await db.get<TopicRow>(`SELECT ${TOPIC_COLUMNS} FROM topics WHERE slug = ?`, slug);
   if (!topic || (topic.user_id !== null && topic.user_id !== userId)) {
     throw new TopicNotFoundError('Không có chủ đề này');
   }
   return topic;
 }
 
-function ownTopic(db: TopicsDatabase, userId: number, slug: string): TopicRow {
-  const topic = topicOr404(db, slug, userId);
+async function ownTopic(db: TopicsDatabase, userId: number, slug: string): Promise<TopicRow> {
+  const topic = await topicOr404(db, slug, userId);
   if (topic.user_id !== userId) throw new TopicForbiddenError('Không thể sửa hoặc xoá bộ từ chung');
   return topic;
 }
@@ -129,25 +129,26 @@ function topicSummary(topic: TopicRow, wordCount: number, inNotebook: number) {
   };
 }
 
-export function listTopics(userId: number) {
+export async function listTopics(userId: number) {
   const { db } = getDependencies();
-  return db.all<TopicRow & { word_count: number; in_notebook: number }>(
+  const rows = await db.all<TopicRow & { word_count: number; in_notebook: number }>(
     `SELECT t.id, t.slug, t.name, t.name_vi, t.icon, t.description, t.user_id,
             COUNT(tw.id) AS word_count,
-            SUM(EXISTS(SELECT 1 FROM words w WHERE w.user_id = ? AND tw.word = w.word)) AS in_notebook
+            COUNT(tw.id) FILTER (WHERE EXISTS(SELECT 1 FROM words w WHERE w.user_id = ? AND lower(tw.word) = lower(w.word))) AS in_notebook
      FROM topics t
      LEFT JOIN topic_words tw ON tw.topic_id = t.id
      WHERE t.user_id IS NULL OR t.user_id = ?
-     GROUP BY t.id ORDER BY t.user_id IS NOT NULL, t.sort_order, t.id`,
+     GROUP BY t.id ORDER BY (t.user_id IS NOT NULL), t.sort_order, t.id`,
     userId, userId,
-  ).map((row) => topicSummary(row, row.word_count, row.in_notebook));
+  );
+  return rows.map((row) => topicSummary(row, row.word_count, row.in_notebook));
 }
 
-export function getTopic(userId: number, slug: string) {
+export async function getTopic(userId: number, slug: string) {
   const { db } = getDependencies();
-  const topic = topicOr404(db, slug, userId);
-  const words = db.all<TopicWordRow & { in_notebook: number; known: 0 | 1 | null }>(
-    `SELECT tw.*, EXISTS(SELECT 1 FROM words w WHERE w.user_id = ? AND tw.word = w.word) AS in_notebook, s.known
+  const topic = await topicOr404(db, slug, userId);
+  const words = await db.all<TopicWordRow & { in_notebook: boolean; known: 0 | 1 | null }>(
+    `SELECT tw.*, EXISTS(SELECT 1 FROM words w WHERE w.user_id = ? AND lower(tw.word) = lower(w.word)) AS in_notebook, s.known
      FROM topic_words tw
      LEFT JOIN topic_seen s ON s.user_id = ? AND s.topic_word_id = tw.id
      WHERE tw.topic_id = ? ORDER BY tw.id`,
@@ -170,25 +171,26 @@ export function getTopic(userId: number, slug: string) {
 }
 
 /** Danh sách từ để mảng luyện tập tạo bài theo chủ đề. Không truyền userId thì chỉ đọc được bộ chung. */
-export function getTopicWords(slug: string, userId?: number) {
+export async function getTopicWords(slug: string, userId?: number) {
   const { db } = getDependencies();
-  const topic = topicOr404(db, slug, userId);
-  return db.all<Pick<TopicWordRow, 'word' | 'meaning_vi' | 'ipa' | 'example'>>(
+  const topic = await topicOr404(db, slug, userId);
+  const rows = await db.all<Pick<TopicWordRow, 'word' | 'meaning_vi' | 'ipa' | 'example'>>(
     'SELECT word, meaning_vi, ipa, example FROM topic_words WHERE topic_id = ? ORDER BY id', topic.id,
-  ).map((word) => ({ word: word.word, meaningVi: word.meaning_vi, ipa: word.ipa, example: word.example }));
+  );
+  return rows.map((word) => ({ word: word.word, meaningVi: word.meaning_vi, ipa: word.ipa, example: word.example }));
 }
 
-export function addToNotebook(userId: number, slug: string, wordIds?: number[]) {
+export async function addToNotebook(userId: number, slug: string, wordIds?: number[]) {
   const { db, saveWord } = getDependencies();
-  const topic = topicOr404(db, slug, userId);
+  const topic = await topicOr404(db, slug, userId);
   const selected = wordIds && new Set(wordIds);
-  const words = db.all<TopicWordRow>('SELECT * FROM topic_words WHERE topic_id = ? ORDER BY id', topic.id);
+  const words = await db.all<TopicWordRow>('SELECT * FROM topic_words WHERE topic_id = ? ORDER BY id', topic.id);
   let added = 0;
 
-  db.tx(() => {
+  await db.tx(async () => {
     for (const word of words) {
       if (selected && !selected.has(word.id)) continue;
-      const result = saveWord(userId, {
+      const result = await saveWord(userId, {
         word: word.word,
         pos: word.pos,
         ipa: word.ipa,
@@ -203,19 +205,21 @@ export function addToNotebook(userId: number, slug: string, wordIds?: number[]) 
   return { added };
 }
 
-export function markSeen(userId: number, slug: string, topicWordId: number, known: boolean) {
+export async function markSeen(userId: number, slug: string, topicWordId: number, known: boolean) {
   const { db } = getDependencies();
-  const topic = topicOr404(db, slug, userId);
-  const result = db.run(
+  const topic = await topicOr404(db, slug, userId);
+  const result = await db.run(
     `INSERT INTO topic_seen (user_id, topic_word_id, known)
      SELECT ?, id, ? FROM topic_words WHERE topic_id = ? AND id = ?
-     ON CONFLICT(user_id, topic_word_id) DO UPDATE SET known = excluded.known, seen_at = datetime('now')`,
+     ON CONFLICT(user_id, topic_word_id) DO UPDATE SET
+       known = excluded.known,
+       seen_at = to_char(CURRENT_TIMESTAMP AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI:SS')`,
     userId, known ? 1 : 0, topic.id, topicWordId,
   );
   if (Number(result.changes) === 0) throw new TopicNotFoundError('Không tìm thấy từ trong chủ đề này');
 }
 
-export function createCustomTopic(userId: number, input: { name: string; description?: string }) {
+export async function createCustomTopic(userId: number, input: { name: string; description?: string }) {
   const { db } = getDependencies();
   const name = input.name.trim();
   const description = input.description?.trim() ?? '';
@@ -223,27 +227,27 @@ export function createCustomTopic(userId: number, input: { name: string; descrip
     .replace(/[^a-z0-9]+/g, '-').slice(0, 40).replace(/^-+|-+$/g, '');
   const slug = ['custom', userId, readable, randomUUID().slice(0, 8)].filter(Boolean).join('-');
 
-  db.run(
+  await db.run(
     'INSERT INTO topics (slug, name, icon, user_id, description) VALUES (?, ?, ?, ?, ?)',
     slug, name, '📝', userId, description,
   );
-  return topicSummary(topicOr404(db, slug, userId), 0, 0);
+  return topicSummary(await topicOr404(db, slug, userId), 0, 0);
 }
 
-export function deleteCustomTopic(userId: number, slug: string) {
+export async function deleteCustomTopic(userId: number, slug: string) {
   const { db } = getDependencies();
-  const topic = ownTopic(db, userId, slug);
-  db.run('DELETE FROM topics WHERE id = ? AND user_id = ?', topic.id, userId);
+  const topic = await ownTopic(db, userId, slug);
+  await db.run('DELETE FROM topics WHERE id = ? AND user_id = ?', topic.id, userId);
 }
 
-export function addWordToCustomTopic(
+export async function addWordToCustomTopic(
   userId: number,
   slug: string,
   input: { word: string; meaningVi: string; ipa?: string; example?: string },
 ) {
   const { db } = getDependencies();
-  const topic = ownTopic(db, userId, slug);
-  const row = db.get<{ id: number }>(
+  const topic = await ownTopic(db, userId, slug);
+  const row = await db.get<{ id: number }>(
     `INSERT INTO topic_words (topic_id, word, ipa, meaning_vi, example) VALUES (?, ?, ?, ?, ?)
      ON CONFLICT(topic_id, word) DO NOTHING RETURNING id`,
     topic.id, input.word.trim().toLowerCase(), input.ipa?.trim() ?? '', input.meaningVi.trim(), input.example?.trim() ?? '',
@@ -252,9 +256,9 @@ export function addWordToCustomTopic(
   return { id: row.id };
 }
 
-export function removeWordFromCustomTopic(userId: number, slug: string, wordId: number) {
+export async function removeWordFromCustomTopic(userId: number, slug: string, wordId: number) {
   const { db } = getDependencies();
-  const topic = ownTopic(db, userId, slug);
-  const result = db.run('DELETE FROM topic_words WHERE id = ? AND topic_id = ?', wordId, topic.id);
+  const topic = await ownTopic(db, userId, slug);
+  const result = await db.run('DELETE FROM topic_words WHERE id = ? AND topic_id = ?', wordId, topic.id);
   if (Number(result.changes) === 0) throw new TopicNotFoundError('Không tìm thấy từ trong chủ đề này');
 }

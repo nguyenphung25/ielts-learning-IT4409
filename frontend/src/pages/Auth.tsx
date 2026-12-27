@@ -88,9 +88,9 @@ function DevCodeBanner({ code }: { code?: string }) {
 }
 
 function VerifyEmailView({
-  email, remember, next, initialDevCode, onBack,
+  email, remember, next, initialDevCode, initialCooldown = 60, onBack,
 }: {
-  email: string; remember: boolean; next: string; initialDevCode?: string; onBack: () => void;
+  email: string; remember: boolean; next: string; initialDevCode?: string; initialCooldown?: number; onBack: () => void;
 }) {
   const id = useId();
   const navigate = useNavigate();
@@ -101,6 +101,7 @@ function VerifyEmailView({
   const resend = useMutation({
     mutationFn: () => api.post<{ ok: true; devCode?: string }>('/auth/resend-verification', { email }),
     onSuccess: (d) => {
+      verify.reset();
       if (d.devCode) setDevCode(d.devCode);
       cooldown.start(60);
       toast.success('Đã gửi lại mã xác thực 6 số.');
@@ -108,7 +109,7 @@ function VerifyEmailView({
   });
 
   useEffect(() => {
-    cooldown.start(60);
+    if (initialCooldown > 0) cooldown.start(initialCooldown);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -144,7 +145,11 @@ function VerifyEmailView({
             maxLength={6}
             placeholder="000000"
             value={code}
-            onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+            onChange={(e) => {
+              setCode(e.target.value.replace(/\D/g, '').slice(0, 6));
+              if (verify.error) verify.reset();
+              if (resend.error) resend.reset();
+            }}
             required
             autoFocus
             className={OTP_FIELD}
@@ -197,6 +202,7 @@ function ForgotPasswordView() {
   const sendCode = useMutation({
     mutationFn: () => api.post<{ ok: true; message: string; devCode?: string }>('/auth/forgot-password', { email }),
     onSuccess: (d) => {
+      reset.reset();
       setInfo(d.message);
       setDevCode(d.devCode);
       setStep('reset');
@@ -278,7 +284,10 @@ function ForgotPasswordView() {
               maxLength={6}
               placeholder="000000"
               value={code}
-              onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+              onChange={(e) => {
+                setCode(e.target.value.replace(/\D/g, '').slice(0, 6));
+                if (reset.error) reset.reset();
+              }}
               required
               autoFocus
               className={OTP_FIELD}
@@ -353,7 +362,7 @@ export default function Auth({ register = false, forgot = false }: { register?: 
   const [confirm, setConfirm] = useState('');
   const [remember, setRemember] = useState(true);
   const [mismatch, setMismatch] = useState(false);
-  const [pendingVerify, setPendingVerify] = useState<{ email: string; devCode?: string } | null>(null);
+  const [pendingVerify, setPendingVerify] = useState<{ email: string; devCode?: string; cooldown?: number } | null>(null);
   // Chỉ dựng một cảnh 3D: khung trái (màn hình rộng) hoặc bản gọn trên form (màn hình hẹp)
   const wide = useMediaQuery('(min-width: 1024px)');
   const score = strength(password);
@@ -372,8 +381,12 @@ export default function Auth({ register = false, forgot = false }: { register?: 
     login.mutateAsync(register ? { name, email, password, remember } : { email, password, remember }).then(
       (res) => {
         if (res.needsVerification && res.email) {
-          setPendingVerify({ email: res.email, devCode: res.devCode });
-          toast.success('Đã gửi mã xác thực 6 số tới email của bạn.');
+          setPendingVerify({ email: res.email, devCode: res.devCode, cooldown: res.waitSec ?? 60 });
+          toast.success(
+            res.alreadySent
+              ? 'Mã OTP đã được gửi trước đó — hãy kiểm tra hộp thư và nhập mã.'
+              : 'Đã gửi mã xác thực 6 số tới email của bạn.',
+          );
           return;
         }
         if (res.user) {
@@ -383,11 +396,9 @@ export default function Auth({ register = false, forgot = false }: { register?: 
       },
       (err) => {
         if (err instanceof ApiError && err.code === 'EMAIL_NOT_VERIFIED') {
-          // Tài khoản chưa xác thực email → gửi mã mới và chuyển thẳng sang màn nhập OTP
+          // Mở thẳng màn nhập OTP (không tự gửi lại để không làm mất hiệu lực mã cũ đang có trong email)
           const normalized = email.trim().toLowerCase();
-          api.post<{ ok: true; devCode?: string }>('/auth/resend-verification', { email: normalized })
-            .then((d) => setPendingVerify({ email: normalized, devCode: d.devCode }))
-            .catch(() => setPendingVerify({ email: normalized }));
+          setPendingVerify({ email: normalized, cooldown: 0 });
         }
       },
     );
@@ -436,6 +447,7 @@ export default function Auth({ register = false, forgot = false }: { register?: 
               remember={remember}
               next={next}
               initialDevCode={pendingVerify.devCode}
+              initialCooldown={pendingVerify.cooldown}
               onBack={() => setPendingVerify(null)}
             />
           ) : (

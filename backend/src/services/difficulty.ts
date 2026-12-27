@@ -65,11 +65,12 @@ export async function getVideoDifficulty(userId: number, videoId: string): Promi
     }
   }
 
-  const notebook = new Map(all<{ word: string; learned: number }>(
+  const wordRows = await all<{ word: string; learned: boolean }>(
     'SELECT lower(word) AS word, (known = 1 OR state >= 2) AS learned FROM words WHERE user_id = ?',
     userId,
-  ).map((row) => [row.word, row.learned === 1]));
-  const userLevel = lastResult(userId)?.cefr ?? 'B1';
+  );
+  const notebook = new Map(wordRows.map((row) => [row.word, Boolean(row.learned)]));
+  const userLevel = (await lastResult(userId))?.cefr ?? 'B1';
 
   let totalTokens = 0;
   let ngslTokens = 0;

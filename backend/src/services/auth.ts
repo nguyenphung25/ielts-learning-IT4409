@@ -74,9 +74,9 @@ export function isEmailVerificationRequired(): boolean {
   return hasMailProvider() || !config.isProd;
 }
 
-export function authStatus() {
-  const allow = get<{ value: string }>("SELECT value FROM settings WHERE key = 'allow_registration'");
-  const count = get<{ n: number }>('SELECT COUNT(*) AS n FROM users')!.n;
+export async function authStatus() {
+  const allow = await get<{ value: string }>("SELECT value FROM settings WHERE key = 'allow_registration'");
+  const count = (await get<{ n: number }>('SELECT COUNT(*) AS n FROM users'))!.n;
   return {
     hasUsers: count > 0,
     registrationOpen: count === 0 || allow?.value === 'true',
@@ -93,54 +93,64 @@ export async function ensureDefaultAdmin() {
   const email = (process.env.ADMIN_EMAIL ?? 'admin@ieltslearn.local').trim().toLowerCase();
   const name = (process.env.ADMIN_NAME ?? 'Quản trị viên').trim() || 'Quản trị viên';
   const password = process.env.ADMIN_PASSWORD ?? 'Admin@123456';
-  const hasAdmin = get<{ n: number }>("SELECT COUNT(*) AS n FROM users WHERE role = 'admin'")!.n > 0;
+  const hasAdmin = (await get<{ n: number }>("SELECT COUNT(*) AS n FROM users WHERE role = 'admin'"))!.n > 0;
   if (hasAdmin) return { created: false, email };
-  const existing = get<{ id: number }>('SELECT id FROM users WHERE email = ?', email);
+  const existing = await get<{ id: number }>('SELECT id FROM users WHERE email = ?', email);
   if (existing) {
-    run("UPDATE users SET role = 'admin' WHERE id = ?", existing.id);
+    await run("UPDATE users SET role = 'admin' WHERE id = ?", existing.id);
     return { created: false, email };
   }
   const hash = await hashPassword(password);
-  run("INSERT INTO users (email, name, password_hash, role) VALUES (?, ?, ?, 'admin')", email, name, hash);
+  await run("INSERT INTO users (email, name, password_hash, role) VALUES (?, ?, ?, 'admin')", email, name, hash);
   return { created: true, email };
 }
 
 export async function registerWithVerification(
   input: z.infer<typeof registerSchema>,
-): Promise<{ user: PublicUser; needsVerification: boolean; devCode?: string }> {
+): Promise<{ user: PublicUser; needsVerification: boolean; alreadySent?: boolean; waitSec?: number; devCode?: string }> {
   const requireVerify = isEmailVerificationRequired();
   const hash = await hashPassword(input.password);
-  const user: PublicUser = tx(() => {
-    const allow = get<{ value: string }>("SELECT value FROM settings WHERE key = 'allow_registration'");
-    const count = get<{ n: number }>('SELECT COUNT(*) AS n FROM users')!.n;
-    const hasAdmin = get<{ n: number }>("SELECT COUNT(*) AS n FROM users WHERE role = 'admin'")!.n > 0;
+  const result = await tx(async () => {
+    const allow = await get<{ value: string }>("SELECT value FROM settings WHERE key = 'allow_registration'");
+    const count = (await get<{ n: number }>('SELECT COUNT(*) AS n FROM users'))!.n;
+    const hasAdmin = (await get<{ n: number }>("SELECT COUNT(*) AS n FROM users WHERE role = 'admin'"))!.n > 0;
     if (count > 0 && allow?.value !== 'true') throw new HttpError(403, 'Đăng ký đang tạm đóng');
 
-    const existing = get<{ id: number; email_verified: number; role: 'admin' | 'user' }>(
-      'SELECT id, email_verified, role FROM users WHERE email = ?',
+    const existing = await get<{ id: number; name: string; email_verified: number; role: 'admin' | 'user' }>(
+      'SELECT id, name, email_verified, role FROM users WHERE email = ?',
       input.email,
     );
     if (existing) {
       if (existing.email_verified === 1 || !requireVerify) throw new HttpError(409, 'Email đã được dùng');
-      // Tài khoản đăng ký dở chưa xác thực → cập nhật lại tên/mật khẩu và gửi mã mới
-      run('UPDATE users SET name = ?, password_hash = ? WHERE id = ?', input.name, hash, existing.id);
-      return { id: existing.id, email: input.email, name: input.name, role: existing.role };
+      // Nếu mã OTP vừa mới gửi trong vòng 60s → giữ nguyên tài khoản & mã cũ để người dùng vào màn hình nhập OTP ngay
+      const waitSec = await otpCooldownRemaining(existing.id, 'verify_email');
+      if (waitSec > 0) {
+        return {
+          user: { id: existing.id, email: input.email, name: existing.name, role: existing.role },
+          alreadySent: true as const,
+          waitSec,
+        };
+      }
+      // Tài khoản đăng ký dở chưa xác thực (hết cooldown) → cập nhật lại tên/mật khẩu và gửi mã mới
+      await run('UPDATE users SET name = ?, password_hash = ? WHERE id = ?', input.name, hash, existing.id);
+      return { user: { id: existing.id, email: input.email, name: input.name, role: existing.role }, alreadySent: false as const, waitSec: 0 };
     }
 
     // Khi chưa có tài khoản nào (vd. test trống), tài khoản đầu là admin; khi đã có admin riêng thì mọi tài khoản đăng ký mới là học viên
     const role: PublicUser['role'] = count === 0 && !hasAdmin ? 'admin' : 'user';
     const verified = requireVerify ? 0 : 1;
-    const r = run(
-      'INSERT INTO users (email, name, password_hash, role, email_verified) VALUES (?, ?, ?, ?, ?)',
+    const inserted = (await get<{ id: number }>(
+      'INSERT INTO users (email, name, password_hash, role, email_verified) VALUES (?, ?, ?, ?, ?) RETURNING id',
       input.email, input.name, hash, role, verified,
-    );
-    return { id: Number(r.lastInsertRowid), email: input.email, name: input.name, role };
+    ))!;
+    return { user: { id: inserted.id, email: input.email, name: input.name, role }, alreadySent: false as const, waitSec: 0 };
   });
 
-  if (!requireVerify) return { user, needsVerification: false };
+  if (!requireVerify) return { user: result.user, needsVerification: false };
+  if (result.alreadySent) return { user: result.user, needsVerification: true, alreadySent: true, waitSec: result.waitSec };
 
-  const sent = await issueOtp(user.id, user.email, user.name, 'verify_email');
-  return { user, needsVerification: true, ...(sent.devCode ? { devCode: sent.devCode } : {}) };
+  const sent = await issueOtp(result.user.id, result.user.email, result.user.name, 'verify_email');
+  return { user: result.user, needsVerification: true, ...(sent.devCode ? { devCode: sent.devCode } : {}) };
 }
 
 /** Giữ tương thích ngược cho các caller/test gọi trực tiếp auth.register() */
@@ -149,7 +159,7 @@ export async function register(input: z.infer<typeof registerSchema>): Promise<P
 }
 
 export async function login(input: z.infer<typeof loginSchema>): Promise<PublicUser> {
-  const row = get<PublicUser & { password_hash: string; email_verified: number }>(
+  const row = await get<PublicUser & { password_hash: string; email_verified: number }>(
     'SELECT * FROM users WHERE email = ?',
     input.email,
   );
@@ -176,49 +186,55 @@ const OTP_MAX_ATTEMPTS = 5;
 const otpHash = (purpose: OtpPurpose, userId: number, code: string) =>
   sha256(`${purpose}:${userId}:${code}`);
 
-async function issueOtp(userId: number, email: string, name: string, purpose: OtpPurpose) {
-  const latest = get<{ created_at: string }>(
+async function otpCooldownRemaining(userId: number, purpose: OtpPurpose): Promise<number> {
+  const latest = await get<{ created_at: string }>(
     'SELECT created_at FROM auth_otps WHERE user_id = ? AND purpose = ? ORDER BY id DESC LIMIT 1',
     userId,
     purpose,
   );
-  if (latest) {
-    const elapsed = Date.now() - new Date(`${latest.created_at.replace(' ', 'T')}Z`).getTime();
-    if (elapsed >= 0 && elapsed < OTP_COOLDOWN_MS) {
-      const wait = Math.ceil((OTP_COOLDOWN_MS - elapsed) / 1000);
-      throw new HttpError(429, `Vui lòng đợi ${wait} giây trước khi gửi lại mã.`);
-    }
+  if (!latest) return 0;
+  const elapsed = Date.now() - new Date(`${latest.created_at.replace(' ', 'T')}Z`).getTime();
+  if (elapsed >= 0 && elapsed < OTP_COOLDOWN_MS) {
+    return Math.ceil((OTP_COOLDOWN_MS - elapsed) / 1000);
+  }
+  return 0;
+}
+
+async function issueOtp(userId: number, email: string, name: string, purpose: OtpPurpose) {
+  const wait = await otpCooldownRemaining(userId, purpose);
+  if (wait > 0) {
+    throw new HttpError(429, `Vui lòng đợi ${wait} giây trước khi gửi lại mã.`);
   }
 
   const code = String(crypto.randomInt(100000, 1000000));
   const expiresAt = new Date(Date.now() + OTP_TTL_MS).toISOString();
-  const insertedId = tx(() => {
-    run('DELETE FROM auth_otps WHERE user_id = ? AND purpose = ?', userId, purpose);
-    const r = run(
-      'INSERT INTO auth_otps (user_id, purpose, code_hash, expires_at) VALUES (?, ?, ?, ?)',
+  const insertedId = await tx(async () => {
+    await run('DELETE FROM auth_otps WHERE user_id = ? AND purpose = ?', userId, purpose);
+    const r = (await get<{ id: number }>(
+      'INSERT INTO auth_otps (user_id, purpose, code_hash, expires_at) VALUES (?, ?, ?, ?) RETURNING id',
       userId, purpose, otpHash(purpose, userId, code), expiresAt,
-    );
-    return Number(r.lastInsertRowid);
+    ))!;
+    return r.id;
   });
 
   try {
     return await sendOtpEmail(email, name, purpose, code);
   } catch (err) {
     // Gửi email thất bại → xoá bản ghi OTP để người dùng không bị dính cooldown 60s
-    run('DELETE FROM auth_otps WHERE id = ?', insertedId);
+    await run('DELETE FROM auth_otps WHERE id = ?', insertedId);
     throw err;
   }
 }
 
-function consumeOtp(userId: number, purpose: OtpPurpose, code: string) {
-  const row = get<{ id: number; code_hash: string; attempts: number; expires_at: string }>(
+async function consumeOtp(userId: number, purpose: OtpPurpose, code: string) {
+  const row = await get<{ id: number; code_hash: string; attempts: number; expires_at: string }>(
     'SELECT id, code_hash, attempts, expires_at FROM auth_otps WHERE user_id = ? AND purpose = ? ORDER BY id DESC LIMIT 1',
     userId,
     purpose,
   );
   if (!row) throw new HttpError(400, 'Mã xác thực không hợp lệ hoặc đã hết hạn. Hãy yêu cầu gửi lại mã mới.');
   if (new Date(row.expires_at).getTime() <= Date.now()) {
-    run('DELETE FROM auth_otps WHERE id = ?', row.id);
+    await run('DELETE FROM auth_otps WHERE id = ?', row.id);
     throw new HttpError(400, 'Mã xác thực đã hết hạn (sau 15 phút). Hãy bấm gửi lại mã mới.');
   }
   const expected = Buffer.from(row.code_hash, 'hex');
@@ -227,34 +243,34 @@ function consumeOtp(userId: number, purpose: OtpPurpose, code: string) {
   if (!ok) {
     const nextAttempts = row.attempts + 1;
     if (nextAttempts >= OTP_MAX_ATTEMPTS) {
-      run('DELETE FROM auth_otps WHERE id = ?', row.id);
+      await run('DELETE FROM auth_otps WHERE id = ?', row.id);
       throw new HttpError(400, 'Bạn đã nhập sai quá 5 lần. Mã đã bị huỷ — hãy yêu cầu mã mới.');
     }
-    run('UPDATE auth_otps SET attempts = ? WHERE id = ?', nextAttempts, row.id);
+    await run('UPDATE auth_otps SET attempts = ? WHERE id = ?', nextAttempts, row.id);
     throw new HttpError(400, `Mã OTP không đúng (còn ${OTP_MAX_ATTEMPTS - nextAttempts} lần thử).`);
   }
-  run('DELETE FROM auth_otps WHERE user_id = ? AND purpose = ?', userId, purpose);
+  await run('DELETE FROM auth_otps WHERE user_id = ? AND purpose = ?', userId, purpose);
 }
 
-export function verifyEmail(input: z.infer<typeof verifyEmailSchema>): PublicUser {
+export async function verifyEmail(input: z.infer<typeof verifyEmailSchema>): Promise<PublicUser> {
   const { email, code } = verifyEmailSchema.parse(input);
-  const row = get<PublicUser & { email_verified: number }>(
+  const row = await get<PublicUser & { email_verified: number }>(
     'SELECT id, email, name, role, email_verified FROM users WHERE email = ?',
     email,
   );
   if (!row) throw new HttpError(400, 'Mã xác thực không hợp lệ hoặc đã hết hạn.');
   if (row.email_verified === 1) return { id: row.id, email: row.email, name: row.name, role: row.role };
 
-  tx(() => {
-    consumeOtp(row.id, 'verify_email', code);
-    run('UPDATE users SET email_verified = 1 WHERE id = ?', row.id);
+  await tx(async () => {
+    await consumeOtp(row.id, 'verify_email', code);
+    await run('UPDATE users SET email_verified = 1 WHERE id = ?', row.id);
   });
   return { id: row.id, email: row.email, name: row.name, role: row.role };
 }
 
 export async function resendVerification(emailInput: string) {
   const { email } = emailOnlySchema.parse({ email: emailInput });
-  const row = get<{ id: number; name: string; email_verified: number }>(
+  const row = await get<{ id: number; name: string; email_verified: number }>(
     'SELECT id, name, email_verified FROM users WHERE email = ?',
     email,
   );
@@ -267,9 +283,13 @@ export async function resendVerification(emailInput: string) {
 
 export async function forgotPassword(emailInput: string) {
   const { email } = emailOnlySchema.parse({ email: emailInput });
-  const row = get<{ id: number; name: string }>('SELECT id, name FROM users WHERE email = ?', email);
+  const row = await get<{ id: number; name: string }>('SELECT id, name FROM users WHERE email = ?', email);
   const message = 'Nếu email đã đăng ký, mã đặt lại mật khẩu 6 số đã được gửi tới hộp thư của bạn.';
   if (!row) return { ok: true as const, message };
+  // Không trả 429 để tránh lộ email nào đã đăng ký; trong 60s chỉ giữ mã cũ và trả phản hồi chung
+  if ((await otpCooldownRemaining(row.id, 'reset_password')) > 0) {
+    return { ok: true as const, message };
+  }
 
   const sent = await issueOtp(row.id, email, row.name, 'reset_password');
   return { ok: true as const, message, ...(sent.devCode ? { devCode: sent.devCode } : {}) };
@@ -277,37 +297,37 @@ export async function forgotPassword(emailInput: string) {
 
 export async function resetPassword(input: z.infer<typeof resetPasswordSchema>) {
   const { email, code, newPassword } = resetPasswordSchema.parse(input);
-  const row = get<{ id: number }>('SELECT id FROM users WHERE email = ?', email);
+  const row = await get<{ id: number }>('SELECT id FROM users WHERE email = ?', email);
   if (!row) throw new HttpError(400, 'Mã xác thực không hợp lệ hoặc đã hết hạn.');
 
   const hash = await hashPassword(newPassword);
-  tx(() => {
-    consumeOtp(row.id, 'reset_password', code);
-    run('UPDATE users SET password_hash = ?, email_verified = 1 WHERE id = ?', hash, row.id);
+  await tx(async () => {
+    await consumeOtp(row.id, 'reset_password', code);
+    await run('UPDATE users SET password_hash = ?, email_verified = 1 WHERE id = ?', hash, row.id);
     // Huỷ toàn bộ phiên cũ sau khi đặt lại mật khẩu
-    run('DELETE FROM sessions WHERE user_id = ?', row.id);
+    await run('DELETE FROM sessions WHERE user_id = ?', row.id);
   });
   return { ok: true as const };
 }
 
-export function updateProfile(userId: number, input: z.infer<typeof profileSchema>): PublicUser {
+export async function updateProfile(userId: number, input: z.infer<typeof profileSchema>): Promise<PublicUser> {
   const { name } = profileSchema.parse(input);
-  run('UPDATE users SET name = ? WHERE id = ?', name, userId);
-  return get<PublicUser>('SELECT id, email, name, role FROM users WHERE id = ?', userId)!;
+  await run('UPDATE users SET name = ? WHERE id = ?', name, userId);
+  return (await get<PublicUser>('SELECT id, email, name, role FROM users WHERE id = ?', userId))!;
 }
 
 /** Đổi mật khẩu và đăng xuất mọi phiên khác; phiên đang dùng (currentToken) được giữ lại */
 export async function changePassword(userId: number, input: z.infer<typeof passwordSchema>, currentToken?: string) {
   const { currentPassword, newPassword } = passwordSchema.parse(input);
-  const row = get<{ password_hash: string }>('SELECT password_hash FROM users WHERE id = ?', userId);
+  const row = await get<{ password_hash: string }>('SELECT password_hash FROM users WHERE id = ?', userId);
   // 400 chứ không phải 401: phiên đăng nhập vẫn hợp lệ, chỉ là nhập sai
   if (!row || !(await verifyPassword(currentPassword, row.password_hash))) {
     throw new HttpError(400, 'Mật khẩu hiện tại không đúng');
   }
   const hash = await hashPassword(newPassword);
-  tx(() => {
-    run('UPDATE users SET password_hash = ? WHERE id = ?', hash, userId);
-    run('DELETE FROM sessions WHERE user_id = ? AND token_hash <> ?', userId, currentToken ? sha256(currentToken) : '');
+  await tx(async () => {
+    await run('UPDATE users SET password_hash = ? WHERE id = ?', hash, userId);
+    await run('DELETE FROM sessions WHERE user_id = ? AND token_hash <> ?', userId, currentToken ? sha256(currentToken) : '');
   });
 }
 
@@ -317,15 +337,15 @@ const SESSION_DAYS = 30;
 const SESSION_SHORT_MS = 12 * 3600_000;
 const sha256 = (s: string) => crypto.createHash('sha256').update(s).digest('hex');
 
-export function createSession(userId: number, remember = true): string {
+export async function createSession(userId: number, remember = true): Promise<string> {
   const token = crypto.randomBytes(32).toString('base64url');
   const ttlMs = remember ? SESSION_DAYS * 86400_000 : SESSION_SHORT_MS;
   const expires = new Date(Date.now() + ttlMs).toISOString();
-  run('INSERT INTO sessions (token_hash, user_id, expires_at) VALUES (?, ?, ?)', sha256(token), userId, expires);
+  await run('INSERT INTO sessions (token_hash, user_id, expires_at) VALUES (?, ?, ?)', sha256(token), userId, expires);
   return token;
 }
 
-export function userFromToken(token: string | undefined): PublicUser | undefined {
+export async function userFromToken(token: string | undefined): Promise<PublicUser | undefined> {
   if (!token) return undefined;
   return get<PublicUser>(
     `SELECT u.id, u.email, u.name, u.role FROM sessions s JOIN users u ON u.id = s.user_id
@@ -335,8 +355,8 @@ export function userFromToken(token: string | undefined): PublicUser | undefined
   );
 }
 
-export function deleteSession(token: string | undefined) {
-  if (token) run('DELETE FROM sessions WHERE token_hash = ?', sha256(token));
+export async function deleteSession(token: string | undefined): Promise<void> {
+  if (token) await run('DELETE FROM sessions WHERE token_hash = ?', sha256(token));
 }
 
 export const SESSION_MAX_AGE = SESSION_DAYS * 86400;

@@ -24,8 +24,8 @@ const handleError: ErrorRequestHandler = (err, _req, res, next) => {
   res.status(500).json({ error: 'Lỗi máy chủ' });
 };
 
-export function createApp() {
-  migrate();
+export async function createApp() {
+  await migrate();
   const app = express();
   app.disable('x-powered-by');
   app.set('trust proxy', 'loopback, uniquelocal');
@@ -34,8 +34,17 @@ export function createApp() {
 
   const index = path.join(config.frontendDist, 'index.html');
   if (existsSync(index)) {
-    app.use(express.static(config.frontendDist));
-    app.get('/{*path}', (_req, res) => res.sendFile(index));
+    // Tài sản đã gắn hash (/assets/*) cache dài hạn; index.html luôn no-cache để tránh lệch FE cũ - BE mới sau khi deploy
+    app.use('/assets', express.static(path.join(config.frontendDist, 'assets'), { maxAge: '1y', immutable: true }));
+    app.use(express.static(config.frontendDist, {
+      setHeaders: (res, filePath) => {
+        if (filePath.endsWith('index.html')) res.setHeader('Cache-Control', 'no-cache');
+      },
+    }));
+    app.get('/{*path}', (_req, res) => {
+      res.setHeader('Cache-Control', 'no-cache');
+      res.sendFile(index);
+    });
   }
   app.use(handleError);
   return app;

@@ -34,6 +34,8 @@ export default function AddToTopicModal({ word, onClose }: { word: Word; onClose
   const createAndAdd = useMutation({
     mutationFn: async (name: string) => {
       const topic = await createTopic({ name });
+      // Cập nhật danh sách chủ đề ngay sau khi tạo để nếu bước thêm từ lỗi thì UI vẫn hiện chủ đề mới
+      void qc.invalidateQueries({ queryKey: ['topics'] });
       await addCustomWord(topic.slug, payload());
       return topic;
     },

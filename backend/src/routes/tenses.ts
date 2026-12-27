@@ -30,25 +30,25 @@ const analyzeInput = z.object({ text: z.string().trim().min(1).max(6000) }).stri
 const writingInput = z.object({ promptId: z.string().min(1).max(60), text: z.string().trim().min(10).max(6000) }).strict();
 const reportInput = z.object({ itemId, lessonId: lessonId.optional(), note: z.string().trim().min(1).max(500) }).strict();
 
-tensesRouter.get('/tenses', (_req, res) => {
-  res.json(tenses.overview(uid(res)));
+tensesRouter.get('/tenses', async (_req, res) => {
+  res.json(await tenses.overview(uid(res)));
 });
 
-tensesRouter.get('/tenses/lessons/:id', (req, res) => {
-  res.json(tenses.lessonDetail(uid(res), String(req.params.id)));
+tensesRouter.get('/tenses/lessons/:id', async (req, res) => {
+  res.json(await tenses.lessonDetail(uid(res), String(req.params.id)));
 });
 
-tensesRouter.get('/tenses/session', (req, res) => {
+tensesRouter.get('/tenses/session', async (req, res) => {
   const q = sessionQuery.parse(req.query);
-  res.json(tenses.createSession(uid(res), { ...q, speak: q.speak === '1' }));
+  res.json(await tenses.createSession(uid(res), { ...q, speak: q.speak === '1' }));
 });
 
-tensesRouter.post('/tenses/recognize', (req, res) => {
-  res.json(tenses.recordRecognition(uid(res), recognizeInput.parse(req.body)));
+tensesRouter.post('/tenses/recognize', async (req, res) => {
+  res.json(await tenses.recordRecognition(uid(res), recognizeInput.parse(req.body)));
 });
 
-tensesRouter.post('/tenses/check', (req, res) => {
-  res.json(tenses.checkAnswer(uid(res), checkInput.parse(req.body)));
+tensesRouter.post('/tenses/check', async (req, res) => {
+  res.json(await tenses.checkAnswer(uid(res), checkInput.parse(req.body)));
 });
 
 tensesRouter.post('/tenses/analyze', (req, res) => {
@@ -59,20 +59,20 @@ tensesRouter.get('/tenses/prompts', (_req, res) => {
   res.json({ prompts: tenses.listPrompts() });
 });
 
-tensesRouter.get('/tenses/writings', (_req, res) => {
-  res.json({ writings: tenses.listWritings(uid(res)) });
+tensesRouter.get('/tenses/writings', async (_req, res) => {
+  res.json({ writings: await tenses.listWritings(uid(res)) });
 });
 
-tensesRouter.post('/tenses/writings', (req, res) => {
-  res.status(201).json(tenses.submitWriting(uid(res), writingInput.parse(req.body)));
+tensesRouter.post('/tenses/writings', async (req, res) => {
+  res.status(201).json(await tenses.submitWriting(uid(res), writingInput.parse(req.body)));
 });
 
-tensesRouter.post('/tenses/reports', (req, res) => {
-  res.status(201).json(tenses.reportError(uid(res), reportInput.parse(req.body)));
+tensesRouter.post('/tenses/reports', async (req, res) => {
+  res.status(201).json(await tenses.reportError(uid(res), reportInput.parse(req.body)));
 });
 
-tensesRouter.get('/tenses/reports', requireAdmin, (_req, res) => {
-  res.json({ reports: tenses.listReports() });
+tensesRouter.get('/tenses/reports', requireAdmin, async (_req, res) => {
+  res.json({ reports: await tenses.listReports() });
 });
 
 tensesRouter.get('/videos/:id/tenses', async (req, res) => {

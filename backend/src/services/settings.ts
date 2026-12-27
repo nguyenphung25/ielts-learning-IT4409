@@ -21,21 +21,22 @@ export interface UserSettings {
 
 const DEFAULTS: UserSettings = { dailyGoal: 50, newPerDay: 10, ttsRate: 1, autoPause: false };
 
-export function getUserSettings(userId: number): UserSettings {
-  const row = get<Omit<UserSettings, 'autoPause'> & { autoPause: number }>(
-    `SELECT daily_goal AS dailyGoal, new_per_day AS newPerDay, tts_rate AS ttsRate, auto_pause AS autoPause
+export async function getUserSettings(userId: number): Promise<UserSettings> {
+  const row = await get<Omit<UserSettings, 'autoPause'> & { autoPause: number }>(
+    `SELECT daily_goal AS "dailyGoal", new_per_day AS "newPerDay", tts_rate AS "ttsRate", auto_pause AS "autoPause"
      FROM user_settings WHERE user_id = ?`,
     userId,
   );
   return row ? { ...row, autoPause: row.autoPause === 1 } : { ...DEFAULTS };
 }
 
-export function updateUserSettings(userId: number, patch: z.infer<typeof settingsSchema>): UserSettings {
-  const next = { ...getUserSettings(userId), ...settingsSchema.parse(patch) };
-  run(
+export async function updateUserSettings(userId: number, patch: z.infer<typeof settingsSchema>): Promise<UserSettings> {
+  const parsed = settingsSchema.parse(patch);
+  const next = { ...(await getUserSettings(userId)), ...parsed };
+  await run(
     `INSERT INTO user_settings (user_id, daily_goal, new_per_day, tts_rate, auto_pause) VALUES (?, ?, ?, ?, ?)
-     ON CONFLICT(user_id) DO UPDATE SET daily_goal = excluded.daily_goal, new_per_day = excluded.new_per_day,
-       tts_rate = excluded.tts_rate, auto_pause = excluded.auto_pause`,
+     ON CONFLICT (user_id) DO UPDATE SET daily_goal = EXCLUDED.daily_goal, new_per_day = EXCLUDED.new_per_day,
+       tts_rate = EXCLUDED.tts_rate, auto_pause = EXCLUDED.auto_pause`,
     userId, next.dailyGoal, next.newPerDay, next.ttsRate, next.autoPause ? 1 : 0,
   );
   return next;

@@ -24,7 +24,7 @@ const MODES: { value: FluencyMode; label: string }[] = [
 
 const clock = (sec: number) => `${Math.floor(sec / 60)}:${String(Math.floor(sec % 60)).padStart(2, '0')}`;
 const signed = (n: number) => `${n > 0 ? '+' : ''}${n}`;
-// SQLite trả giờ UTC không kèm múi giờ
+// CSDL trả chuỗi giờ UTC dạng YYYY-MM-DD HH:MM:SS không kèm múi giờ
 const formatDate = (value: string) => new Date(`${value.replace(' ', 'T')}Z`).toLocaleString('vi-VN');
 
 export default function Fluency() {
@@ -219,17 +219,15 @@ function PrepCard({ notes, onNotes }: { notes: string; onNotes: (v: string) => v
 
   useEffect(() => {
     if (!active) return;
+    if (secLeft <= 0) {
+      setActive(false);
+      return;
+    }
     const id = window.setInterval(() => {
-      setSecLeft((s) => {
-        if (s <= 1) {
-          setActive(false);
-          return 0;
-        }
-        return s - 1;
-      });
+      setSecLeft((s) => Math.max(0, s - 1));
     }, 1000);
     return () => window.clearInterval(id);
-  }, [active]);
+  }, [active, secLeft <= 0]);
 
   return (
     <section className="card space-y-3">

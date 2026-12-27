@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Mic, Square, Trash2 } from 'lucide-react';
+import { Mic, NotebookPen, Pause, Play, RotateCcw, Square, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import {
   createSession, deleteSession, getSessions, getTopics, roundAudioUrl, saveRound, uploadRoundAudio,
@@ -53,6 +53,7 @@ function Setup({ topics, onStart }: { topics: FluencyTopic[]; onStart: (session:
   const [mode, setMode] = useState<FluencyMode>('standard');
   const create = useMutation({ mutationFn: createSession, onSuccess: (data) => onStart(data.session) });
   const ready = Boolean(topicId || customTitle.trim());
+  const selectedTopic = topics.find((t) => t.id === topicId);
 
   return (
     <div className="mx-auto max-w-4xl space-y-5">
@@ -97,6 +98,17 @@ function Setup({ topics, onStart }: { topics: FluencyTopic[]; onStart: (session:
             ))}
           </div>
         </fieldset>
+        {selectedTopic && (
+          <div className="rounded-2xl border border-brand-500/30 bg-brand-500/6 p-4 text-sm" lang="en">
+            <p className="text-xs font-extrabold tracking-wider text-brand-700 uppercase dark:text-brand-300" lang="vi">
+              Thẻ đề IELTS Part 2 (Cue Card)
+            </p>
+            <p className="mt-1 font-bold text-ink">{selectedTopic.prompt}</p>
+            <ul className="mt-1.5 list-disc space-y-0.5 pl-5 text-ink/90">
+              {selectedTopic.bullets.map((b) => <li key={b}>{b}</li>)}
+            </ul>
+          </div>
+        )}
         <label className="block">
           <span className="mb-1 block font-bold">Hoặc tự nhập đề của bạn</span>
           <input
@@ -201,9 +213,82 @@ interface PracticeProps {
 const firstMissing = (rounds: FluencyRound[]) =>
   ([1, 2, 3] as const).find((no) => !rounds.some((r) => r.roundNo === no)) ?? null;
 
+function PrepCard({ notes, onNotes }: { notes: string; onNotes: (v: string) => void }) {
+  const [secLeft, setSecLeft] = useState(60);
+  const [active, setActive] = useState(false);
+
+  useEffect(() => {
+    if (!active) return;
+    const id = window.setInterval(() => {
+      setSecLeft((s) => {
+        if (s <= 1) {
+          setActive(false);
+          return 0;
+        }
+        return s - 1;
+      });
+    }, 1000);
+    return () => window.clearInterval(id);
+  }, [active]);
+
+  return (
+    <section className="card space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-2">
+          <NotebookPen size={18} className="text-brand-600 dark:text-brand-300" />
+          <h2 className="font-display text-base font-extrabold">Chuẩn bị 1 phút & giấy nháp (IELTS Part 2)</h2>
+        </div>
+        <div className="flex items-center gap-2">
+          <span
+            role="timer"
+            aria-label="Thời gian chuẩn bị còn lại"
+            className={`font-display text-xl font-black tabular-nums ${secLeft === 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-ink'}`}
+          >
+            {clock(secLeft)}
+          </span>
+          <button
+            type="button"
+            className="btn-ghost h-8 px-2.5 text-xs"
+            onClick={() => {
+              if (secLeft === 0) setSecLeft(60);
+              setActive((v) => !v);
+            }}
+          >
+            {active ? <><Pause size={14} /> Tạm dừng</> : <><Play size={14} /> {secLeft === 60 ? 'Đếm 1 phút' : secLeft === 0 ? 'Đếm lại' : 'Tiếp tục'}</>}
+          </button>
+          {secLeft < 60 && (
+            <button
+              type="button"
+              className="btn-ghost h-8 px-2 text-xs"
+              aria-label="Đặt lại 1 phút"
+              onClick={() => { setActive(false); setSecLeft(60); }}
+            >
+              <RotateCcw size={14} />
+            </button>
+          )}
+        </div>
+      </div>
+      {secLeft === 0 && (
+        <p className="rounded-xl bg-emerald-500/12 px-3 py-1.5 text-xs font-bold text-emerald-700 dark:text-emerald-300">
+          Hết 1 phút chuẩn bị! Bạn có thể bấm “Bắt đầu nói” bên dưới và nhìn ghi chú nháp khi nói.
+        </p>
+      )}
+      <textarea
+        className="input min-h-20 text-sm"
+        maxLength={2000}
+        value={notes}
+        onChange={(e) => onNotes(e.target.value)}
+        placeholder="Ghi nhanh từ khoá cho từng ý (Who / When / Details / Why) — bản nháp sẽ luôn hiện cạnh bạn trong suốt 3 vòng nói…"
+        aria-label="Giấy nháp chuẩn bị nói Part 2"
+      />
+    </section>
+  );
+}
+
 function Practice({ session, topic, onExit }: PracticeProps) {
   const [rounds, setRounds] = useState(session.rounds);
   const [current, setCurrent] = useState<RoundNo | null>(() => firstMissing(session.rounds));
+  const [notes, setNotes] = useState('');
 
   function onSaved(round: FluencyRound) {
     setRounds((list) => [...list.filter((r) => r.roundNo !== round.roundNo), round]
@@ -223,8 +308,11 @@ function Practice({ session, topic, onExit }: PracticeProps) {
       {topic && (
         <section className="card grid gap-4 sm:grid-cols-2" lang="en">
           <div>
-            <p className="font-bold">{topic.prompt}</p>
-            <ul className="mt-2 list-disc pl-5">
+            <p className="text-xs font-extrabold tracking-wider text-brand-700 uppercase dark:text-brand-300" lang="vi">
+              Thẻ đề IELTS Part 2
+            </p>
+            <p className="mt-1 font-bold">{topic.prompt}</p>
+            <ul className="mt-2 list-disc space-y-1 pl-5">
               {topic.bullets.map((bullet) => <li key={bullet}>{bullet}</li>)}
             </ul>
           </div>
@@ -236,6 +324,8 @@ function Practice({ session, topic, onExit }: PracticeProps) {
           </div>
         </section>
       )}
+
+      {current !== null && <PrepCard notes={notes} onNotes={setNotes} />}
 
       {current === null && (
         <Celebration

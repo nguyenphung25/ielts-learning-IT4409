@@ -66,19 +66,20 @@ export default function SetupForm({ onStart, pending, error }: SetupFormProps) {
   const [filter, setFilter] = useState<NotebookFilter>('all');
   const [pairs, setPairs] = useState(6);
   const isMatch = mode === 'match' || mode === 'synonym';
+  const usesBuiltInBank = mode === 'upgrade';
   const topics = useQuery({
     queryKey: ['topics'],
     queryFn: getTopics,
-    enabled: source === 'topic',
+    enabled: !usesBuiltInBank && source === 'topic',
   });
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     onStart({
-      source,
+      source: usesBuiltInBank ? 'notebook' : source,
       mode,
       count: isMatch ? pairs : count,
-      ...(source === 'topic' ? { topicSlug } : { filter }),
+      ...(!usesBuiltInBank && source === 'topic' ? { topicSlug } : { filter }),
     });
   }
 
@@ -117,63 +118,74 @@ export default function SetupForm({ onStart, pending, error }: SetupFormProps) {
       </fieldset>
 
       <div className="card space-y-5">
-        <fieldset className="space-y-3">
-          <Step number={2}>Chọn nguồn từ vựng</Step>
-          <div className="clear-both grid grid-cols-1 gap-3 pt-1 sm:grid-cols-2">
-            {sources.map((item) => (
-              <label
-                key={item.value}
-                className="flex cursor-pointer items-center gap-3 rounded-2xl border-2 border-line p-3 transition-colors hover:border-brand-300 has-checked:border-brand-500 has-checked:bg-brand-50 has-focus-visible:outline-2 has-focus-visible:outline-brand-500 dark:has-checked:bg-brand-950"
-              >
-                <input
-                  className="sr-only"
-                  type="radio"
-                  name="source"
-                  value={item.value}
-                  checked={source === item.value}
-                  onChange={() => setSource(item.value)}
-                />
-                <Emoji3D emoji={item.emoji} size={44} />
-                <span>
-                  <b className="block font-display">{item.title}</b>
-                  <small className="muted">{item.description}</small>
-                </span>
-              </label>
-            ))}
+        {usesBuiltInBank ? (
+          <div className="rounded-2xl border border-brand-500/30 bg-brand-500/8 p-4 text-sm">
+            <p className="font-display text-base font-extrabold text-ink">Bộ câu Nâng band IELTS có sẵn</p>
+            <p className="muted mt-1">
+              Dạng bài <strong>Nâng band</strong> dùng ngân hàng từ vựng thay thế Band 7–8+ có sẵn — bạn có thể luyện ngay kể cả khi sổ từ mới có ít từ.
+            </p>
           </div>
-        </fieldset>
-
-        {source === 'notebook' ? (
-          <div className="flex flex-wrap gap-2" role="group" aria-label="Lọc từ trong sổ">
-            {filters.map((item) => (
-              <button key={item.value} type="button" aria-pressed={filter === item.value} onClick={() => setFilter(item.value)} className={pill(filter === item.value)}>
-                {item.title}
-              </button>
-            ))}
-          </div>
-        ) : topics.isPending ? (
-          <p className="muted text-sm">Đang tải chủ đề…</p>
-        ) : topics.isError ? (
-          <p className="error text-sm" role="alert">{topics.error.message}</p>
         ) : (
-          <div className="scrollbar-thin grid max-h-64 grid-cols-1 gap-2 overflow-y-auto p-1 sm:grid-cols-2 lg:grid-cols-3" role="group" aria-label="Chủ đề">
-            {topics.data.map((topic) => (
-              <button
-                key={topic.slug}
-                type="button"
-                aria-pressed={topicSlug === topic.slug}
-                onClick={() => setTopicSlug(topic.slug)}
-                className={cn(
-                  'flex items-center gap-2 rounded-xl border-2 p-2.5 text-left text-sm font-bold transition-colors',
-                  topicSlug === topic.slug ? 'border-brand-500 bg-brand-50 dark:bg-brand-950' : 'border-line hover:border-brand-300',
-                )}
-              >
-                <Emoji3D emoji={topic.icon} size={28} />
-                <span className="min-w-0 flex-1">{topic.nameVi || topic.name}</span>
-                <span className="muted text-xs">{topic.wordCount}</span>
-              </button>
-            ))}
-          </div>
+          <>
+            <fieldset className="space-y-3">
+              <Step number={2}>Chọn nguồn từ vựng</Step>
+              <div className="clear-both grid grid-cols-1 gap-3 pt-1 sm:grid-cols-2">
+                {sources.map((item) => (
+                  <label
+                    key={item.value}
+                    className="flex cursor-pointer items-center gap-3 rounded-2xl border-2 border-line p-3 transition-colors hover:border-brand-300 has-checked:border-brand-500 has-checked:bg-brand-50 has-focus-visible:outline-2 has-focus-visible:outline-brand-500 dark:has-checked:bg-brand-950"
+                  >
+                    <input
+                      className="sr-only"
+                      type="radio"
+                      name="source"
+                      value={item.value}
+                      checked={source === item.value}
+                      onChange={() => setSource(item.value)}
+                    />
+                    <Emoji3D emoji={item.emoji} size={44} />
+                    <span>
+                      <b className="block font-display">{item.title}</b>
+                      <small className="muted">{item.description}</small>
+                    </span>
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+
+            {source === 'notebook' ? (
+              <div className="flex flex-wrap gap-2" role="group" aria-label="Lọc từ trong sổ">
+                {filters.map((item) => (
+                  <button key={item.value} type="button" aria-pressed={filter === item.value} onClick={() => setFilter(item.value)} className={pill(filter === item.value)}>
+                    {item.title}
+                  </button>
+                ))}
+              </div>
+            ) : topics.isPending ? (
+              <p className="muted text-sm">Đang tải chủ đề…</p>
+            ) : topics.isError ? (
+              <p className="error text-sm" role="alert">{topics.error.message}</p>
+            ) : (
+              <div className="scrollbar-thin grid max-h-64 grid-cols-1 gap-2 overflow-y-auto p-1 sm:grid-cols-2 lg:grid-cols-3" role="group" aria-label="Chủ đề">
+                {topics.data.map((topic) => (
+                  <button
+                    key={topic.slug}
+                    type="button"
+                    aria-pressed={topicSlug === topic.slug}
+                    onClick={() => setTopicSlug(topic.slug)}
+                    className={cn(
+                      'flex items-center gap-2 rounded-xl border-2 p-2.5 text-left text-sm font-bold transition-colors',
+                      topicSlug === topic.slug ? 'border-brand-500 bg-brand-50 dark:bg-brand-950' : 'border-line hover:border-brand-300',
+                    )}
+                  >
+                    <Emoji3D emoji={topic.icon} size={28} />
+                    <span className="min-w-0 flex-1">{topic.nameVi || topic.name}</span>
+                    <span className="muted text-xs">{topic.wordCount}</span>
+                  </button>
+                ))}
+              </div>
+            )}
+          </>
         )}
 
         <div className="flex flex-col gap-4 border-t border-line pt-5 sm:flex-row sm:items-end sm:justify-between">
@@ -190,11 +202,11 @@ export default function SetupForm({ onStart, pending, error }: SetupFormProps) {
               })}
             </div>
           </div>
-          <button type="submit" className="btn-primary !min-h-12 !px-8 !text-base" disabled={pending || (source === 'topic' && (!topicSlug || topics.isError || topics.isPending))}>
+          <button type="submit" className="btn-primary !min-h-12 !px-8 !text-base" disabled={pending || (!usesBuiltInBank && source === 'topic' && (!topicSlug || topics.isError || topics.isPending))}>
             {pending ? 'Đang tạo bài…' : 'Bắt đầu luyện tập'} <span aria-hidden="true">→</span>
           </button>
         </div>
-        {source === 'topic' && !topicSlug && <p className="muted text-sm">Chọn một chủ đề để bắt đầu.</p>}
+        {!usesBuiltInBank && source === 'topic' && !topicSlug && <p className="muted text-sm">Chọn một chủ đề để bắt đầu.</p>}
         {error && <p className="error" role="alert">{error.message}</p>}
       </div>
     </form>

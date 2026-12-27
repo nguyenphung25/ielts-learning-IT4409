@@ -253,13 +253,17 @@ export interface Sense {
 export function senses(word: string, perPos = 3): Sense[] {
   const key = word.trim().toLowerCase();
   const lemma = baseForms(key)[0]?.lemma ?? key;
+  const stem = lemma.length > 4 ? lemma.slice(0, -1) : lemma;
+  const mentionsLemma = (ex: string) => ex.toLowerCase().includes(stem);
   const out: Sense[] = [];
   for (const pos of ALL_POS) {
     for (const synset of synsets(lemma, pos).slice(0, perPos)) {
+      // Chỉ giữ câu ví dụ có chứa chính từ đang tra (tránh ví dụ của từ đồng nghĩa như "program" cho "curriculum")
+      const matchingExamples = synset.examples.filter(mentionsLemma);
       out.push({
         pos,
         gloss: synset.gloss,
-        examples: synset.examples,
+        examples: matchingExamples,
         synonyms: synset.words.map((value) => value.toLowerCase()).filter((value) => value !== lemma),
       });
     }

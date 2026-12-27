@@ -34,12 +34,23 @@ function RedirectToLogin() {
 export default function App() {
   const { user, isLoading, error, retry } = useAuth();
   if (isLoading) return <Spinner full />;
-  if (error) return <ErrorBox error={error} onRetry={retry} />;
+  if (error) return (
+    <div className="grid min-h-dvh place-items-center bg-bg p-6">
+      <div className="w-full max-w-md space-y-4 text-center">
+        <div className="inline-flex items-center gap-2.5">
+          <img src="/favicon.svg" alt="" className="size-9 rounded-xl" />
+          <span className="font-display text-xl font-black text-ink">IELTS Learn</span>
+        </div>
+        <ErrorBox error={error} onRetry={retry} />
+      </div>
+    </div>
+  );
   if (!user) return (
     <Suspense fallback={<Spinner full />}>
       <Routes>
         <Route path="/login" element={<Auth key="login" />} />
         <Route path="/register" element={<Auth key="register" register />} />
+        <Route path="/forgot-password" element={<Auth key="forgot" forgot />} />
         <Route path="*" element={<RedirectToLogin />} />
       </Routes>
     </Suspense>

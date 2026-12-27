@@ -10,12 +10,12 @@ export const wordsRouter = Router();
 wordsRouter.get('/lookup', async (req, res) => {
   const q = z
     .object({
-      word: z.string().trim().min(1).max(60),
+      word: z.string().trim().min(1).max(160),
       sentence: z.string().max(500).optional(),
     })
     .parse(req.query);
   const result = await lookup(q.word, q.sentence);
-  const saved = words.findWord(uid(res), result.word);
+  const saved = result.word.length <= 60 ? words.findWord(uid(res), result.word) : undefined;
   res.json({ ...result, saved: saved ? words.toWord(saved) : null });
 });
 

@@ -1,18 +1,21 @@
 import { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { Trash2, Volume2 } from 'lucide-react';
+import { FolderPlus, Trash2, Volume2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { Link } from 'react-router';
 import { deleteWord, updateWord } from '../../api/words.ts';
+import { posVi } from '../../lib/pos.ts';
 import { speak } from '../../lib/speak.ts';
 import type { Word } from '../../types/words.ts';
 import Modal from '../ui/Modal.tsx';
+import AddToTopicModal from './AddToTopicModal.tsx';
 
 export default function WordDetail({ word, onClose }: { word: Word; onClose: () => void }) {
   const qc = useQueryClient();
   const [meaningVi, setMeaningVi] = useState(word.meaningVi);
   const [note, setNote] = useState(word.note);
   const [known, setKnown] = useState(word.status === 'known');
+  const [pickingTopic, setPickingTopic] = useState(false);
 
   const save = useMutation({
     mutationFn: () => updateWord(word.id, { meaningVi, note, known }),
@@ -43,7 +46,7 @@ export default function WordDetail({ word, onClose }: { word: Word; onClose: () 
       <div className="space-y-3">
         <div className="flex items-center gap-2">
           <span className="font-ipa text-muted">{word.ipa || 'Chưa có IPA'}</span>
-          {word.pos && <span className="rounded-full bg-surface-2 px-2 py-0.5 text-xs font-bold text-muted">{word.pos}</span>}
+          {word.pos && <span className="rounded-full bg-surface-2 px-2 py-0.5 text-xs font-bold text-muted">{posVi(word.pos)}</span>}
           <button
             type="button"
             className="btn-ghost press ml-auto size-10 p-0"
@@ -54,9 +57,18 @@ export default function WordDetail({ word, onClose }: { word: Word; onClose: () 
           </button>
         </div>
 
-        <Link to={`/profile/${encodeURIComponent(word.word)}`} className="inline-block text-sm font-bold text-brand-600">
-          Xem hồ sơ từ →
-        </Link>
+        <div className="flex flex-wrap items-center gap-3">
+          <Link to={`/profile/${encodeURIComponent(word.word)}`} className="text-sm font-bold text-brand-600 hover:underline dark:text-brand-300">
+            Xem hồ sơ từ →
+          </Link>
+          <button
+            type="button"
+            className="inline-flex items-center gap-1.5 rounded-lg bg-surface-2 px-2.5 py-1 text-xs font-bold text-ink transition hover:bg-brand-100 hover:text-brand-700 dark:hover:bg-brand-900/50 dark:hover:text-brand-300"
+            onClick={() => setPickingTopic(true)}
+          >
+            <FolderPlus size={14} /> Thêm vào chủ đề
+          </button>
+        </div>
 
         {word.definition && <p className="text-sm text-muted">{word.definition}</p>}
 
@@ -121,6 +133,7 @@ export default function WordDetail({ word, onClose }: { word: Word; onClose: () 
           </div>
         </div>
       </div>
+      {pickingTopic && <AddToTopicModal word={word} onClose={() => setPickingTopic(false)} />}
     </Modal>
   );
 }

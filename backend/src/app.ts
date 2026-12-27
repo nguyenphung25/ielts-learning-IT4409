@@ -11,7 +11,9 @@ z.config(z.locales.vi());
 
 const handleError: ErrorRequestHandler = (err, _req, res, next) => {
   if (res.headersSent) return next(err);
-  if (err instanceof HttpError) return res.status(err.status).json({ error: err.message });
+  if (err instanceof HttpError) {
+    return res.status(err.status).json(err.code ? { error: err.message, code: err.code } : { error: err.message });
+  }
   if (err instanceof ZodError) {
     const message = err.issues[0]?.message;
     return res.status(400).json({ error: message ?? 'Dữ liệu không hợp lệ' });

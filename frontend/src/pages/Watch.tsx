@@ -200,6 +200,10 @@ export default function Watch() {
             }}
           />
         )}
+        {sentences.length > 0 && (
+          <PlayerControlsBar sentences={sentences} current={cur} playing={playing} rate={rate}
+            autoPause={autoPause} onAutoPause={setAutoPause} onGo={jumpTo} controls={controls} />
+        )}
         {lens && sentences[cur] && tab !== 'dictation' && (
           tenses.error ? <p className="error text-sm" role="alert">{tenses.error.message}</p>
             : tenses.data ? <TenseStrip forms={tenseForms} />
@@ -208,10 +212,6 @@ export default function Watch() {
         {picked && (
           <WordPopover word={picked.word} sentence={picked.sentence} videoId={id}
             anchor={picked.rect} onClose={() => setPicked(null)} />
-        )}
-        {sentences.length > 0 && (
-          <PlayerControlsBar sentences={sentences} current={cur} playing={playing} rate={rate}
-            autoPause={autoPause} onAutoPause={setAutoPause} onGo={jumpTo} controls={controls} />
         )}
         {sentences.length > 0 && (
           <p className="muted hidden text-xs md:block">
@@ -236,7 +236,16 @@ export default function Watch() {
               ))}
             </div>
             {tab === 'watch' ? (
-              <Transcript sentences={sentences} current={cur} statuses={statuses} onPick={(s) => jumpTo(s.i)} />
+              <Transcript
+                sentences={sentences}
+                current={cur}
+                statuses={statuses}
+                onPick={(s) => jumpTo(s.i)}
+                onWord={(word, rect, sentence) => {
+                  controls.pause();
+                  setPicked({ word, rect, sentence });
+                }}
+              />
             ) : (
               <div role="tabpanel" className="min-h-0 flex-1 overflow-y-auto">
                 {/* key = số câu: đổi câu thì tạo bảng mới, không giữ kết quả của câu cũ */}

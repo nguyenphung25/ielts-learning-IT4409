@@ -1,12 +1,14 @@
+import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate } from 'react-router';
-import { LogOut, ShieldAlert } from 'lucide-react';
+import { LogOut, ShieldAlert, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { api } from '../lib/api.ts';
 import type { User } from '../types/auth.ts';
 import { useAuth, useLogout } from '../hooks/useAuth.ts';
 import { Emoji3D } from '../components/ui/Emoji3D.tsx';
 import ErrorBox from '../components/ui/ErrorBox.tsx';
+import Modal from '../components/ui/Modal.tsx';
 import Spinner from '../components/ui/Spinner.tsx';
 import TenseReports from '../components/admin/TenseReports.tsx';
 import TranslationCard, { type ServerSettings } from '../components/admin/TranslationCard.tsx';
@@ -30,6 +32,20 @@ export default function Admin() {
       return client.invalidateQueries({ queryKey: ['users'] });
     },
   });
+  const [deleting, setDeleting] = useState<Account | null>(null);
+  const remove = useMutation({
+    mutationFn: (account: Account) => api.del(`/admin/users/${account.id}`),
+    onSuccess: (_data, account) => {
+      toast.success(`Đã xoá tài khoản ${account.email}.`);
+      setDeleting(null);
+      return client.invalidateQueries({ queryKey: ['users'] });
+    },
+  });
+  const closeDelete = () => {
+    if (remove.isPending) return;
+    setDeleting(null);
+    remove.reset();
+  };
   const registration = useMutation({
     mutationFn: (allowRegistration: boolean) => api.put<ServerSettings>('/admin/settings', { allowRegistration }),
     onSuccess: (data) => {
@@ -103,14 +119,41 @@ export default function Admin() {
               <span className="muted">{account.word_count} từ</span>
             </p>
             {user?.id !== account.id && (
-              <button className="btn-ghost text-sm" disabled={changeRole.isPending}
-                onClick={() => changeRole.mutate(account)}>
-                {account.role === 'admin' ? 'Gỡ quyền quản trị' : 'Cấp quyền quản trị'}
-              </button>
+              <div className="flex flex-wrap gap-2">
+                <button className="btn-ghost text-sm" disabled={changeRole.isPending}
+                  onClick={() => changeRole.mutate(account)}>
+                  {account.role === 'admin' ? 'Gỡ quyền quản trị' : 'Cấp quyền quản trị'}
+                </button>
+                <button className="btn-ghost text-sm text-rose-600 dark:text-rose-300"
+                  aria-label={`Xoá tài khoản ${account.email}`} onClick={() => setDeleting(account)}>
+                  <Trash2 size={16} /> Xoá
+                </button>
+              </div>
             )}
           </li>
         ))}
       </ul>
+      <Modal open={deleting !== null} onClose={closeDelete} title="Xoá tài khoản?">
+        {deleting && (
+          <div className="space-y-4">
+            <div className="rounded-xl bg-surface-2 p-3 wrap-anywhere">
+              <p className="font-extrabold">{deleting.name}</p>
+              <p className="muted text-sm">{deleting.email} · {deleting.word_count} từ</p>
+            </div>
+            <p className="text-sm leading-relaxed">
+              Toàn bộ sổ từ, lịch ôn, XP và tiến độ học của tài khoản này sẽ bị xoá vĩnh viễn, <b>không thể khôi phục</b>.
+            </p>
+            {remove.error && <ErrorBox error={remove.error} />}
+            <div className="flex flex-wrap justify-end gap-2">
+              <button type="button" className="btn-ghost" disabled={remove.isPending} onClick={closeDelete}>Huỷ</button>
+              <button type="button" className="btn-ghost bg-rose-600 text-white hover:bg-rose-700"
+                disabled={remove.isPending} onClick={() => remove.mutate(deleting)}>
+                <Trash2 size={16} /> {remove.isPending ? 'Đang xoá…' : 'Xoá vĩnh viễn'}
+              </button>
+            </div>
+          </div>
+        )}
+      </Modal>
       <TenseReports />
     </div>
   );

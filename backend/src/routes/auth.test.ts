@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 
 process.env.DB_PATH = ':memory:';
 const { createApp } = await import('../app.ts');
-const { closeDb, get, run } = await import('../db/index.ts');
+const { all, closeDb, get, run } = await import('../db/index.ts');
 const server = (await createApp()).listen(0, '127.0.0.1');
 await once(server, 'listening');
 after(async () => {
@@ -74,4 +74,28 @@ test('chỉ quản trị viên được đổi quyền và đóng đăng ký', a
   assert.equal((await (await request('/admin/settings', sid)).json()).allowRegistration, false);
   assert.equal((await request('/auth/register', '', { ...account, email: 'c@example.org' })).status, 403);
   assert.equal((await request('/auth/login', '', account)).status, 200);
+});
+
+test('quản trị viên xoá tài khoản kèm dữ liệu, không tự xoá được mình', async () => {
+  const admin = await request('/auth/register', '', account);
+  const sid = admin.headers.get('set-cookie')!.split(';')[0];
+  const second = await request('/auth/register', '', { ...account, email: 'b@example.org' });
+  const other = second.headers.get('set-cookie')!.split(';')[0];
+  await run("INSERT INTO words (user_id, word) VALUES (1, 'keep'), (2, 'gone')");
+  await run("INSERT INTO push_log (user_id, day) VALUES (1, '2026-01-01'), (2, '2026-01-01')");
+
+  assert.equal((await request('/admin/users/1', other, undefined, 'DELETE')).status, 403);
+  assert.equal((await request('/admin/users/1', sid, undefined, 'DELETE')).status, 400);
+  assert.equal((await request('/admin/users/42', sid, undefined, 'DELETE')).status, 404);
+  assert.equal((await request('/admin/users/abc', sid, undefined, 'DELETE')).status, 400);
+  assert.equal((await get<{ n: number }>('SELECT COUNT(*) AS n FROM users'))!.n, 2);
+
+  assert.equal((await request('/admin/users/2', sid, undefined, 'DELETE')).status, 200);
+  assert.equal((await request('/auth/me', other)).status, 401);
+  assert.equal((await request('/auth/me', sid)).status, 200);
+  for (const table of ['words', 'push_log']) {
+    const rows = await all<{ user_id: number }>(`SELECT user_id FROM ${table}`);
+    assert.deepEqual(rows.map((r) => r.user_id), [1]);
+  }
+  assert.equal((await request('/auth/register', '', { ...account, email: 'b@example.org' })).status, 201);
 });

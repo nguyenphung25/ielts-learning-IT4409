@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { z } from 'zod';
-import { all, get, run } from '../db/index.ts';
+import { all, get, run, tx } from '../db/index.ts';
 import { requireAdmin, uid } from '../lib/auth.ts';
 import { HttpError } from '../lib/errors.ts';
 import { listReports } from '../services/tenses.ts';
@@ -27,6 +27,19 @@ adminRouter.patch('/users/:id', async (req, res) => {
   }
   const result = await run('UPDATE users SET role = ? WHERE id = ?', role, id);
   if (!result.changes) throw new HttpError(404, 'Không tìm thấy tài khoản');
+  res.json({ ok: true });
+});
+
+// Người gọi luôn là quản trị viên, nên chặn tự xoá mình là đủ để hệ thống không mất hết quản trị
+adminRouter.delete('/users/:id', async (req, res) => {
+  const id = z.coerce.number().int().positive().parse(req.params.id);
+  if (id === uid(res)) throw new HttpError(400, 'Không thể tự xoá tài khoản của mình');
+  await tx(async () => {
+    const result = await run('DELETE FROM users WHERE id = ?', id);
+    if (!result.changes) throw new HttpError(404, 'Không tìm thấy tài khoản');
+    // push_log không có khoá ngoại tới users nên phải dọn riêng, các bảng khác tự xoá theo
+    await run('DELETE FROM push_log WHERE user_id = ?', id);
+  });
   res.json({ ok: true });
 });
 

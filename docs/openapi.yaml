@@ -3,8 +3,8 @@ info:
   title: IELTS Learn Web API (Nhóm 14 — IT4409)
   version: "1.0.0"
   description: |
-    Đặc tả OpenAPI 3.0.3 đầy đủ cho toàn bộ 99 REST API endpoints của hệ thống IELTS Learn (nhánh main, commit 89c1da8).
-    Sắp xếp theo đúng 11 nhóm nghiệp vụ (API-01 đến API-99) khớp 100% với Bảng 4.3 trong báo cáo.
+    Đặc tả OpenAPI 3.0.3 đầy đủ cho toàn bộ 100 REST API endpoints của hệ thống IELTS Learn (nhánh main, commit 89c1da8).
+    Sắp xếp theo đúng 11 nhóm nghiệp vụ (API-01 đến API-100); API-01 đến API-99 khớp với Bảng 4.3 trong báo cáo.
     Xác thực phiên bằng Cookie HttpOnly (sid) kết hợp xác thực email OTP 6 số (Resend/Brevo) và Rate Limiting đăng nhập; 9 endpoint công khai khai báo security: [].
     Mọi phản hồi lỗi đều thống nhất định dạng JSON { "error": "<Thông báo tiếng Việt>" }.
 servers:
@@ -580,6 +580,45 @@ paths:
                 $ref: "#/components/schemas/ErrorResponse"
         "403":
           description: Chỉ quản trị viên được phép truy cập
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+    delete:
+      operationId: API-100_delete_api_admin_users_id
+      summary: "API-100 — Xóa vĩnh viễn tài khoản và toàn bộ dữ liệu học (cấm tự xóa mình) (Quản trị viên (Admin))"
+      tags: ["Quản trị hệ thống (Admin)"]
+      security:
+        - SessionCookie: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Thành công
+        "400":
+          description: Dữ liệu đầu vào không hợp lệ (ZodError / lỗi nghiệp vụ)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Chưa đăng nhập hoặc phiên hết hạn
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Chỉ quản trị viên được phép truy cập
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Không tìm thấy tài khoản
           content:
             application/json:
               schema:

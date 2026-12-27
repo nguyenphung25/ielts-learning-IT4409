@@ -40,7 +40,15 @@ test('đăng ký cần xác thực OTP 6 số, chặn đăng nhập trước khi
   assert.equal(body.email, 'mai@example.org');
   assert.match(body.devCode, /^\d{6}$/);
 
-  // Đăng nhập trước khi xác thực bị chặn 403 EMAIL_NOT_VERIFIED
+  // Đăng ký lại trong vòng 60s vẫn mở màn nhập OTP với mã cũ (không kẹt 429, không ghi đè mật khẩu)
+  const regAgain = await call('/auth/register', { name: 'Mai 2', email: 'mai@example.org', password: 'hacked-password' });
+  assert.equal(regAgain.status, 201);
+  const againBody = await regAgain.json();
+  assert.equal(againBody.needsVerification, true);
+  assert.equal(againBody.alreadySent, true);
+  assert.ok(againBody.waitSec > 0);
+
+  // Đăng nhập trước khi xác thực bị chặn 403 EMAIL_NOT_VERIFIED (mật khẩu gốc vẫn giữ nguyên)
   const earlyLogin = await call('/auth/login', { email: 'mai@example.org', password: 'password123' });
   assert.equal(earlyLogin.status, 403);
   assert.equal((await earlyLogin.json()).code, 'EMAIL_NOT_VERIFIED');
@@ -83,6 +91,10 @@ test('quên mật khẩu: không lộ email lạ, đổi mật khẩu huỷ phi�
   assert.equal(forgot.status, 200);
   const { devCode } = await forgot.json();
   assert.match(devCode, /^\d{6}$/);
+
+  // Gọi lại trong 60s vẫn trả 200 chung (không trả 429 làm lộ email đã đăng ký)
+  const forgotAgain = await call('/auth/forgot-password', { email: 'nam@example.org' });
+  assert.equal(forgotAgain.status, 200);
 
   // Đặt lại mật khẩu thành công → huỷ phiên cũ
   const reset = await call('/auth/reset-password', {

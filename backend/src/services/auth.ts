@@ -107,24 +107,33 @@ export async function ensureDefaultAdmin() {
 
 export async function registerWithVerification(
   input: z.infer<typeof registerSchema>,
-): Promise<{ user: PublicUser; needsVerification: boolean; devCode?: string }> {
+): Promise<{ user: PublicUser; needsVerification: boolean; alreadySent?: boolean; waitSec?: number; devCode?: string }> {
   const requireVerify = isEmailVerificationRequired();
   const hash = await hashPassword(input.password);
-  const user: PublicUser = tx(() => {
+  const result = tx(() => {
     const allow = get<{ value: string }>("SELECT value FROM settings WHERE key = 'allow_registration'");
     const count = get<{ n: number }>('SELECT COUNT(*) AS n FROM users')!.n;
     const hasAdmin = get<{ n: number }>("SELECT COUNT(*) AS n FROM users WHERE role = 'admin'")!.n > 0;
     if (count > 0 && allow?.value !== 'true') throw new HttpError(403, 'Đăng ký đang tạm đóng');
 
-    const existing = get<{ id: number; email_verified: number; role: 'admin' | 'user' }>(
-      'SELECT id, email_verified, role FROM users WHERE email = ?',
+    const existing = get<{ id: number; name: string; email_verified: number; role: 'admin' | 'user' }>(
+      'SELECT id, name, email_verified, role FROM users WHERE email = ?',
       input.email,
     );
     if (existing) {
       if (existing.email_verified === 1 || !requireVerify) throw new HttpError(409, 'Email đã được dùng');
-      // Tài khoản đăng ký dở chưa xác thực → cập nhật lại tên/mật khẩu và gửi mã mới
+      // Nếu mã OTP vừa mới gửi trong vòng 60s → giữ nguyên tài khoản & mã cũ để người dùng vào màn hình nhập OTP ngay
+      const waitSec = otpCooldownRemaining(existing.id, 'verify_email');
+      if (waitSec > 0) {
+        return {
+          user: { id: existing.id, email: input.email, name: existing.name, role: existing.role },
+          alreadySent: true as const,
+          waitSec,
+        };
+      }
+      // Tài khoản đăng ký dở chưa xác thực (hết cooldown) → cập nhật lại tên/mật khẩu và gửi mã mới
       run('UPDATE users SET name = ?, password_hash = ? WHERE id = ?', input.name, hash, existing.id);
-      return { id: existing.id, email: input.email, name: input.name, role: existing.role };
+      return { user: { id: existing.id, email: input.email, name: input.name, role: existing.role }, alreadySent: false as const, waitSec: 0 };
     }
 
     // Khi chưa có tài khoản nào (vd. test trống), tài khoản đầu là admin; khi đã có admin riêng thì mọi tài khoản đăng ký mới là học viên
@@ -134,13 +143,14 @@ export async function registerWithVerification(
       'INSERT INTO users (email, name, password_hash, role, email_verified) VALUES (?, ?, ?, ?, ?)',
       input.email, input.name, hash, role, verified,
     );
-    return { id: Number(r.lastInsertRowid), email: input.email, name: input.name, role };
+    return { user: { id: Number(r.lastInsertRowid), email: input.email, name: input.name, role }, alreadySent: false as const, waitSec: 0 };
   });
 
-  if (!requireVerify) return { user, needsVerification: false };
+  if (!requireVerify) return { user: result.user, needsVerification: false };
+  if (result.alreadySent) return { user: result.user, needsVerification: true, alreadySent: true, waitSec: result.waitSec };
 
-  const sent = await issueOtp(user.id, user.email, user.name, 'verify_email');
-  return { user, needsVerification: true, ...(sent.devCode ? { devCode: sent.devCode } : {}) };
+  const sent = await issueOtp(result.user.id, result.user.email, result.user.name, 'verify_email');
+  return { user: result.user, needsVerification: true, ...(sent.devCode ? { devCode: sent.devCode } : {}) };
 }
 
 /** Giữ tương thích ngược cho các caller/test gọi trực tiếp auth.register() */
@@ -176,18 +186,24 @@ const OTP_MAX_ATTEMPTS = 5;
 const otpHash = (purpose: OtpPurpose, userId: number, code: string) =>
   sha256(`${purpose}:${userId}:${code}`);
 
-async function issueOtp(userId: number, email: string, name: string, purpose: OtpPurpose) {
+function otpCooldownRemaining(userId: number, purpose: OtpPurpose): number {
   const latest = get<{ created_at: string }>(
     'SELECT created_at FROM auth_otps WHERE user_id = ? AND purpose = ? ORDER BY id DESC LIMIT 1',
     userId,
     purpose,
   );
-  if (latest) {
-    const elapsed = Date.now() - new Date(`${latest.created_at.replace(' ', 'T')}Z`).getTime();
-    if (elapsed >= 0 && elapsed < OTP_COOLDOWN_MS) {
-      const wait = Math.ceil((OTP_COOLDOWN_MS - elapsed) / 1000);
-      throw new HttpError(429, `Vui lòng đợi ${wait} giây trước khi gửi lại mã.`);
-    }
+  if (!latest) return 0;
+  const elapsed = Date.now() - new Date(`${latest.created_at.replace(' ', 'T')}Z`).getTime();
+  if (elapsed >= 0 && elapsed < OTP_COOLDOWN_MS) {
+    return Math.ceil((OTP_COOLDOWN_MS - elapsed) / 1000);
+  }
+  return 0;
+}
+
+async function issueOtp(userId: number, email: string, name: string, purpose: OtpPurpose) {
+  const wait = otpCooldownRemaining(userId, purpose);
+  if (wait > 0) {
+    throw new HttpError(429, `Vui lòng đợi ${wait} giây trước khi gửi lại mã.`);
   }
 
   const code = String(crypto.randomInt(100000, 1000000));
@@ -270,6 +286,10 @@ export async function forgotPassword(emailInput: string) {
   const row = get<{ id: number; name: string }>('SELECT id, name FROM users WHERE email = ?', email);
   const message = 'Nếu email đã đăng ký, mã đặt lại mật khẩu 6 số đã được gửi tới hộp thư của bạn.';
   if (!row) return { ok: true as const, message };
+  // Không trả 429 để tránh lộ email nào đã đăng ký; trong 60s chỉ giữ mã cũ và trả phản hồi chung
+  if (otpCooldownRemaining(row.id, 'reset_password') > 0) {
+    return { ok: true as const, message };
+  }
 
   const sent = await issueOtp(row.id, email, row.name, 'reset_password');
   return { ok: true as const, message, ...(sent.devCode ? { devCode: sent.devCode } : {}) };

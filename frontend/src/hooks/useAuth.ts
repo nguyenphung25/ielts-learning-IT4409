@@ -25,6 +25,8 @@ export function useAuth() {
 export interface AuthResponse {
   user?: User;
   needsVerification?: boolean;
+  alreadySent?: boolean;
+  waitSec?: number;
   email?: string;
   devCode?: string;
 }

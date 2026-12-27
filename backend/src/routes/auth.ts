@@ -1,8 +1,42 @@
 import { Router } from 'express';
 import { readCookie, requireAuth, setSessionCookie, uid } from '../lib/auth.ts';
+import { HttpError } from '../lib/errors.ts';
 import * as auth from '../services/auth.ts';
 
 export const authRouter = Router();
+
+// Giới hạn số lần đăng nhập sai liên tiếp theo IP + email (chống dò mật khẩu brute-force)
+const LOGIN_WINDOW_MS = 15 * 60_000;
+const LOGIN_MAX_FAILS = 15;
+const loginFails = new Map<string, { count: number; resetAt: number }>();
+
+function checkLoginLimit(key: string) {
+  const now = Date.now();
+  const entry = loginFails.get(key);
+  if (!entry) return;
+  if (now >= entry.resetAt) {
+    loginFails.delete(key);
+    return;
+  }
+  if (entry.count >= LOGIN_MAX_FAILS) {
+    const mins = Math.max(1, Math.ceil((entry.resetAt - now) / 60_000));
+    throw new HttpError(429, `Bạn đã nhập sai quá nhiều lần. Vui lòng thử lại sau ${mins} phút.`);
+  }
+}
+
+function noteLoginFailure(key: string) {
+  const now = Date.now();
+  const entry = loginFails.get(key);
+  if (!entry || now >= entry.resetAt) {
+    loginFails.set(key, { count: 1, resetAt: now + LOGIN_WINDOW_MS });
+  } else {
+    entry.count += 1;
+  }
+  // Tránh phình bộ nhớ khi bị spam nhiều email ngẫu nhiên
+  if (loginFails.size > 5000) {
+    for (const [k, v] of loginFails) if (now >= v.resetAt) loginFails.delete(k);
+  }
+}
 
 authRouter.get('/status', (_req, res) => {
   res.json(auth.authStatus());
@@ -16,6 +50,7 @@ authRouter.post('/register', async (req, res) => {
     res.status(201).json({
       needsVerification: true,
       email: out.user.email,
+      ...(out.alreadySent ? { alreadySent: true, waitSec: out.waitSec } : {}),
       ...(out.devCode ? { devCode: out.devCode } : {}),
     });
     return;
@@ -49,7 +84,16 @@ authRouter.post('/reset-password', async (req, res) => {
 authRouter.post('/login', async (req, res) => {
   const input = auth.loginSchema.parse(req.body);
   const remember = input.remember !== false;
-  const user = await auth.login(input);
+  const limitKey = `${req.ip ?? 'local'}:${input.email}`;
+  checkLoginLimit(limitKey);
+  let user: auth.PublicUser;
+  try {
+    user = await auth.login(input);
+  } catch (err) {
+    if (err instanceof HttpError && err.status === 401) noteLoginFailure(limitKey);
+    throw err;
+  }
+  loginFails.delete(limitKey);
   setSessionCookie(res, auth.createSession(user.id, remember), remember ? auth.SESSION_MAX_AGE : undefined);
   res.json({ user });
 });

@@ -219,17 +219,15 @@ function PrepCard({ notes, onNotes }: { notes: string; onNotes: (v: string) => v
 
   useEffect(() => {
     if (!active) return;
+    if (secLeft <= 0) {
+      setActive(false);
+      return;
+    }
     const id = window.setInterval(() => {
-      setSecLeft((s) => {
-        if (s <= 1) {
-          setActive(false);
-          return 0;
-        }
-        return s - 1;
-      });
+      setSecLeft((s) => Math.max(0, s - 1));
     }, 1000);
     return () => window.clearInterval(id);
-  }, [active]);
+  }, [active, secLeft <= 0]);
 
   return (
     <section className="card space-y-3">

@@ -17,11 +17,18 @@ export default function WordDetail({ word, onClose }: { word: Word; onClose: () 
   const [known, setKnown] = useState(word.status === 'known');
   const [pickingTopic, setPickingTopic] = useState(false);
 
+  const invalidateAll = () => {
+    void qc.invalidateQueries({ queryKey: ['words'] });
+    void qc.invalidateQueries({ queryKey: ['home'] });
+    void qc.invalidateQueries({ queryKey: ['review'] });
+    void qc.invalidateQueries({ queryKey: ['topics'] });
+  };
+
   const save = useMutation({
     mutationFn: () => updateWord(word.id, { meaningVi, note, known }),
     onSuccess: () => {
       toast.success('Đã lưu thay đổi.');
-      qc.invalidateQueries({ queryKey: ['words'] });
+      invalidateAll();
       onClose();
     },
   });
@@ -30,7 +37,7 @@ export default function WordDetail({ word, onClose }: { word: Word; onClose: () 
     mutationFn: () => deleteWord(word.id),
     onSuccess: () => {
       toast.success('Đã xoá từ khỏi sổ.');
-      qc.invalidateQueries({ queryKey: ['words'] });
+      invalidateAll();
       onClose();
     },
   });
@@ -42,6 +49,7 @@ export default function WordDetail({ word, onClose }: { word: Word; onClose: () 
   };
 
   return (
+    <>
     <Modal open onClose={onClose} title={word.word}>
       <div className="space-y-3">
         <div className="flex items-center gap-2">
@@ -133,7 +141,8 @@ export default function WordDetail({ word, onClose }: { word: Word; onClose: () 
           </div>
         </div>
       </div>
-      {pickingTopic && <AddToTopicModal word={word} onClose={() => setPickingTopic(false)} />}
     </Modal>
+    {pickingTopic && <AddToTopicModal word={word} onClose={() => setPickingTopic(false)} />}
+    </>
   );
 }

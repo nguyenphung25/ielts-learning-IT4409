@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 process.env.DB_PATH = ':memory:';
 const { migrate } = await import('../db/migrate.ts');
 const { closeDb, get, run } = await import('../db/index.ts');
-const { saveWord, listWords, addPhrase, listPhrases, deletePhrase } = await import('./words.ts');
+const { saveWord, listWords, addPhrase, listPhrases, deletePhrase, fillMissingMeanings } = await import('./words.ts');
 const { candidates } = await import('./lookup.ts');
 
 await migrate();
@@ -64,4 +64,19 @@ test('thêm, tìm, xoá mẫu câu và không lộ cho người khác', async ()
 test('mẫu câu thiếu nghĩa được tự dịch', async () => {
   await run("INSERT INTO translation_cache (text, result) VALUES ('on the other hand', 'mặt khác')");
   assert.equal((await addPhrase(uid, { phrase: 'on the other hand', meaningVi: '  ' })).meaningVi, 'mặt khác');
+});
+
+test('dịch bù từ lưu thiếu nghĩa, không đè nghĩa có sẵn và không đụng người khác', async () => {
+  const learner = (await get<{ id: number }>(
+    "INSERT INTO users (email, name, password_hash) VALUES ('c@c.vn', 'C', 'x') RETURNING id",
+  ))!.id;
+  await run("INSERT INTO translation_cache (text, result) VALUES ('thoughtful', 'chu đáo'), ('gift', 'món quà')");
+  await saveWord(learner, { word: 'thoughtful' });
+  await saveWord(learner, { word: 'gift', meaningVi: 'quà tặng' });
+  await saveWord(other, { word: 'thoughtful' });
+
+  await fillMissingMeanings(learner);
+  const meanings = (await listWords(learner, { sort: 'az' })).items.map((item) => item.meaningVi);
+  assert.deepEqual(meanings, ['quà tặng', 'chu đáo']);
+  assert.equal((await listWords(other, { q: 'thoughtful' })).items[0].meaningVi, '');
 });

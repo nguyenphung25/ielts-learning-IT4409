@@ -2,14 +2,17 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { uid } from '../lib/auth.ts';
 import * as review from '../services/review.ts';
+import { fillMissingMeanings } from '../services/words.ts';
 
 export const reviewRouter = Router();
 
 reviewRouter.get('/review/due', async (_req, res) => {
+  await fillMissingMeanings(uid(res));
   res.json(await review.dueCards(uid(res)));
 });
 
 reviewRouter.get('/review/hard', async (_req, res) => {
+  await fillMissingMeanings(uid(res));
   res.json({ cards: await review.hardWords(uid(res)) });
 });
 
@@ -19,10 +22,12 @@ const ratingInput = z.object({
 }).strict();
 
 reviewRouter.get('/review/warmup', async (_req, res) => {
+  await fillMissingMeanings(uid(res));
   res.json(await review.warmup(uid(res)));
 });
 
 reviewRouter.get('/review/phrases/due', async (_req, res) => {
+  await fillMissingMeanings(uid(res));
   res.json(await review.duePhrases(uid(res)));
 });
 

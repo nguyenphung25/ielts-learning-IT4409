@@ -1,7 +1,7 @@
 import { all, get, run } from '../db/index.ts';
 import { HttpError } from '../lib/errors.ts';
 import { addXp, XP } from './activity.ts';
-import { translate } from './translate.ts';
+import { translate, translateBatch } from './translate.ts';
 
 export interface WordRow {
   id: number;
@@ -91,6 +91,34 @@ export async function saveWord(userId: number, input: SaveWordInput) {
   ))!;
   await addXp(userId, XP.newWord, 'new_words');
   return { word: toWord(row), created: true };
+}
+
+const FILL_LIMIT = 50;
+const FILL_WAIT_MS = 4000;
+
+async function translateMissing(userId: number) {
+  for (const [table, column] of [['words', 'word'], ['phrases', 'phrase']] as const) {
+    const rows = await all<{ id: number; text: string }>(
+      `SELECT id, ${column} AS text FROM ${table} WHERE user_id = ? AND meaning_vi = '' ORDER BY due LIMIT ${FILL_LIMIT}`,
+      userId,
+    );
+    if (!rows.length) continue;
+    const meanings = await translateBatch(rows.map((r) => r.text));
+    for (const [i, row] of rows.entries()) {
+      // Chỉ điền ô còn trống để không đè nghĩa người dùng vừa tự nhập
+      if (meanings[i]) await run(`UPDATE ${table} SET meaning_vi = ? WHERE id = ? AND meaning_vi = ''`, meanings[i], row.id);
+    }
+  }
+}
+
+/** Dịch bù từ/mẫu câu bị lưu thiếu nghĩa do nguồn dịch lỗi tạm thời; chỉ chờ vài giây để không chặn trang ôn tập. */
+export async function fillMissingMeanings(userId: number) {
+  let timer: NodeJS.Timeout | undefined;
+  const work = translateMissing(userId).catch((err) => {
+    console.warn('[words] Không dịch bù được nghĩa:', (err as Error).message);
+  });
+  await Promise.race([work, new Promise((resolve) => { timer = setTimeout(resolve, FILL_WAIT_MS); })]);
+  clearTimeout(timer);
 }
 
 const SORTS = {

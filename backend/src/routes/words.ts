@@ -39,7 +39,10 @@ const saveSchema = z.object({
 });
 
 wordsRouter.post('/words', async (req, res) => {
-  const out = await words.saveWord(uid(res), saveSchema.parse(req.body));
+  const input = saveSchema.parse(req.body);
+  // Lúc tra từ nguồn dịch có thể lỗi tạm thời → thử dịch lại trước khi lưu
+  if (!input.meaningVi?.trim()) input.meaningVi = await translate(input.word.toLowerCase());
+  const out = await words.saveWord(uid(res), input);
   res.status(out.created ? 201 : 200).json(out);
 });
 

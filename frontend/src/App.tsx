@@ -50,6 +50,7 @@ export default function App() {
       <Routes>
         <Route path="/login" element={<Auth key="login" />} />
         <Route path="/register" element={<Auth key="register" register />} />
+        <Route path="/forgot-password" element={<Auth key="forgot" forgot />} />
         <Route path="*" element={<RedirectToLogin />} />
       </Routes>
     </Suspense>

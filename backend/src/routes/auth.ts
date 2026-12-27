@@ -11,9 +11,39 @@ authRouter.get('/status', (_req, res) => {
 authRouter.post('/register', async (req, res) => {
   const input = auth.registerSchema.parse(req.body);
   const remember = input.remember !== false;
-  const user = await auth.register(input);
+  const out = await auth.registerWithVerification(input);
+  if (out.needsVerification) {
+    res.status(201).json({
+      needsVerification: true,
+      email: out.user.email,
+      ...(out.devCode ? { devCode: out.devCode } : {}),
+    });
+    return;
+  }
+  setSessionCookie(res, auth.createSession(out.user.id, remember), remember ? auth.SESSION_MAX_AGE : undefined);
+  res.status(201).json({ user: out.user });
+});
+
+authRouter.post('/verify-email', (req, res) => {
+  const input = auth.verifyEmailSchema.parse(req.body);
+  const remember = input.remember !== false;
+  const user = auth.verifyEmail(input);
   setSessionCookie(res, auth.createSession(user.id, remember), remember ? auth.SESSION_MAX_AGE : undefined);
-  res.status(201).json({ user });
+  res.json({ user });
+});
+
+authRouter.post('/resend-verification', async (req, res) => {
+  const { email } = auth.emailOnlySchema.parse(req.body);
+  res.json(await auth.resendVerification(email));
+});
+
+authRouter.post('/forgot-password', async (req, res) => {
+  const { email } = auth.emailOnlySchema.parse(req.body);
+  res.json(await auth.forgotPassword(email));
+});
+
+authRouter.post('/reset-password', async (req, res) => {
+  res.json(await auth.resetPassword(auth.resetPasswordSchema.parse(req.body)));
 });
 
 authRouter.post('/login', async (req, res) => {

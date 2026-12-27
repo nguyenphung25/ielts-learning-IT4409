@@ -1,0 +1,108 @@
+import { after, beforeEach, test } from 'node:test';
+import { once } from 'node:events';
+import assert from 'node:assert/strict';
+
+process.env.DB_PATH = ':memory:';
+process.env.REQUIRE_EMAIL_VERIFICATION = 'true';
+
+const { createApp } = await import('../app.ts');
+const { run } = await import('../db/index.ts');
+const server = createApp().listen(0, '127.0.0.1');
+await once(server, 'listening');
+after(() => { server.close(); });
+
+beforeEach(() => {
+  run('DELETE FROM auth_otps');
+  run('DELETE FROM sessions');
+  run('DELETE FROM users');
+  run("DELETE FROM sqlite_sequence WHERE name = 'users'");
+  run("UPDATE settings SET value = 'true' WHERE key = 'allow_registration'");
+});
+
+const address = server.address();
+assert.ok(address && typeof address !== 'string');
+const base = `http://127.0.0.1:${address.port}/api`;
+
+function call(path: string, body?: object, cookie = '') {
+  return fetch(base + path, {
+    method: body ? 'POST' : 'GET',
+    headers: { 'Content-Type': 'application/json', ...(cookie ? { cookie } : {}) },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+}
+
+test('đăng ký cần xác thực OTP 6 số, chặn đăng nhập trước khi xác thực và chống spam gửi lại', async () => {
+  const reg = await call('/auth/register', { name: 'Mai', email: 'mai@example.org', password: 'password123' });
+  assert.equal(reg.status, 201);
+  assert.equal(reg.headers.get('set-cookie'), null);
+  const body = await reg.json();
+  assert.equal(body.needsVerification, true);
+  assert.equal(body.email, 'mai@example.org');
+  assert.match(body.devCode, /^\d{6}$/);
+
+  // Đăng nhập trước khi xác thực bị chặn 403 EMAIL_NOT_VERIFIED
+  const earlyLogin = await call('/auth/login', { email: 'mai@example.org', password: 'password123' });
+  assert.equal(earlyLogin.status, 403);
+  assert.equal((await earlyLogin.json()).code, 'EMAIL_NOT_VERIFIED');
+
+  // Gửi lại ngay lập tức bị chặn cooldown 60s (429)
+  const spam = await call('/auth/resend-verification', { email: 'mai@example.org' });
+  assert.equal(spam.status, 429);
+
+  // Nhập sai mã OTP bị từ chối 400
+  const wrong = await call('/auth/verify-email', { email: 'mai@example.org', code: '000000' === body.devCode ? '111111' : '000000' });
+  assert.equal(wrong.status, 400);
+
+  // Nhập đúng mã OTP → xác thực thành công và cấp session cookie
+  const ok = await call('/auth/verify-email', { email: 'mai@example.org', code: body.devCode });
+  assert.equal(ok.status, 200);
+  const cookie = ok.headers.get('set-cookie')!;
+  assert.match(cookie, /^sid=.+/);
+  const verified = await ok.json();
+  assert.equal(verified.user.email, 'mai@example.org');
+
+  // Dùng lại mã đã dùng bị từ chối hoặc đăng nhập bình thường
+  const login = await call('/auth/login', { email: 'mai@example.org', password: 'password123' });
+  assert.equal(login.status, 200);
+});
+
+test('quên mật khẩu: không lộ email lạ, đổi mật khẩu huỷ phiên cũ và từ chối mã hết hạn', async () => {
+  // Tạo + xác thực tài khoản
+  const reg = await (await call('/auth/register', { name: 'Nam', email: 'nam@example.org', password: 'old-password' })).json();
+  const ver = await call('/auth/verify-email', { email: 'nam@example.org', code: reg.devCode });
+  const oldCookie = ver.headers.get('set-cookie')!.split(';')[0];
+  assert.equal((await call('/auth/me', undefined, oldCookie)).status, 200);
+
+  // Email chưa đăng ký vẫn trả 200 chung (không lộ thông tin)
+  const unknown = await call('/auth/forgot-password', { email: 'nobody@example.org' });
+  assert.equal(unknown.status, 200);
+  assert.equal((await unknown.json()).devCode, undefined);
+
+  // Yêu cầu mã đặt lại mật khẩu
+  const forgot = await call('/auth/forgot-password', { email: 'nam@example.org' });
+  assert.equal(forgot.status, 200);
+  const { devCode } = await forgot.json();
+  assert.match(devCode, /^\d{6}$/);
+
+  // Đặt lại mật khẩu thành công → huỷ phiên cũ
+  const reset = await call('/auth/reset-password', {
+    email: 'nam@example.org',
+    code: devCode,
+    newPassword: 'new-password-99',
+  });
+  assert.equal(reset.status, 200);
+  assert.equal((await call('/auth/me', undefined, oldCookie)).status, 401);
+  assert.equal((await call('/auth/login', { email: 'nam@example.org', password: 'old-password' })).status, 401);
+  assert.equal((await call('/auth/login', { email: 'nam@example.org', password: 'new-password-99' })).status, 200);
+
+  // Kiểm tra mã hết hạn bị từ chối
+  run("UPDATE auth_otps SET created_at = datetime('now', '-5 minutes')");
+  const forgot2 = await (await call('/auth/forgot-password', { email: 'nam@example.org' })).json();
+  run("UPDATE auth_otps SET expires_at = '2000-01-01T00:00:00.000Z'");
+  const expired = await call('/auth/reset-password', {
+    email: 'nam@example.org',
+    code: forgot2.devCode,
+    newPassword: 'another-password',
+  });
+  assert.equal(expired.status, 400);
+});

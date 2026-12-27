@@ -1,8 +1,10 @@
 export class ApiError extends Error {
   status: number;
-  constructor(status: number, message: string) {
+  code?: string;
+  constructor(status: number, message: string, code?: string) {
     super(message);
     this.status = status;
+    this.code = code;
   }
 }
 
@@ -33,7 +35,7 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
       });
       if (TRANSIENT_STATUS.has(res.status) && attempt + 1 < maxAttempts) continue;
       const data = res.status === 204 ? null : await res.json().catch(() => null);
-      if (!res.ok) throw new ApiError(res.status, friendlyError(res.status, data?.error));
+      if (!res.ok) throw new ApiError(res.status, friendlyError(res.status, data?.error), data?.code);
       return data as T;
     } catch (err) {
       if (err instanceof ApiError) throw err;

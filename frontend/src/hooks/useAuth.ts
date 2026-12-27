@@ -22,10 +22,30 @@ export function useAuth() {
   return { user: q.data ?? null, isLoading: q.isLoading, error: hasCachedUser ? null : q.error, retry: q.refetch };
 }
 
+export interface AuthResponse {
+  user?: User;
+  needsVerification?: boolean;
+  email?: string;
+  devCode?: string;
+}
+
 export function useLogin(kind: 'login' | 'register') {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (body: Record<string, string | boolean>) => api.post<{ user: User }>(`/auth/${kind}`, body),
+    mutationFn: (body: Record<string, string | boolean>) => api.post<AuthResponse>(`/auth/${kind}`, body),
+    onSuccess: (d) => {
+      if (!d.user) return;
+      qc.removeQueries({ predicate: (query) => query.queryKey[0] !== 'me' });
+      qc.setQueryData(['me'], d.user);
+    },
+  });
+}
+
+export function useVerifyEmail() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: { email: string; code: string; remember?: boolean }) =>
+      api.post<{ user: User }>('/auth/verify-email', body),
     onSuccess: (d) => {
       qc.removeQueries({ predicate: (query) => query.queryKey[0] !== 'me' });
       qc.setQueryData(['me'], d.user);

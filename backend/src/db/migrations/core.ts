@@ -54,4 +54,23 @@ export const core: Migration[] = [
       );
     `,
   },
+  {
+    id: 'core-003',
+    sql: `
+      -- Tài khoản cũ và admin mặc định giữ email_verified = 1 để không bị khoá
+      ALTER TABLE users ADD COLUMN email_verified INTEGER NOT NULL DEFAULT 1;
+
+      -- Mã OTP 6 số cho xác thực email đăng ký và quên mật khẩu (lưu băm SHA-256)
+      CREATE TABLE auth_otps (
+        id         INTEGER PRIMARY KEY AUTOINCREMENT,
+        user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        purpose    TEXT NOT NULL CHECK (purpose IN ('verify_email','reset_password')),
+        code_hash  TEXT NOT NULL,
+        attempts   INTEGER NOT NULL DEFAULT 0,
+        expires_at TEXT NOT NULL,
+        created_at TEXT NOT NULL DEFAULT (datetime('now'))
+      );
+      CREATE INDEX idx_auth_otps_user_purpose ON auth_otps (user_id, purpose);
+    `,
+  },
 ];

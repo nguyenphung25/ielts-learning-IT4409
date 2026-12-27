@@ -105,6 +105,34 @@ export async function ensureDefaultAdmin() {
   return { created: true, email };
 }
 
+/**
+ * Tạo sẵn tài khoản học viên dùng thử (đã xác thực email) nếu có cấu hình DEMO_EMAIL & DEMO_PASSWORD.
+ */
+export async function ensureDemoUser() {
+  const email = process.env.DEMO_EMAIL?.trim().toLowerCase();
+  const password = process.env.DEMO_PASSWORD;
+  if (!email || !password || password.length < 8) return { created: false, email: email || null };
+  const name = (process.env.DEMO_NAME ?? 'Học viên dùng thử').trim() || 'Học viên dùng thử';
+  const existing = await get<{ id: number; email_verified: number }>(
+    'SELECT id, email_verified FROM users WHERE email = ?',
+    email,
+  );
+  if (existing) {
+    if (existing.email_verified !== 1) {
+      await run('UPDATE users SET email_verified = 1 WHERE id = ?', existing.id);
+    }
+    return { created: false, email };
+  }
+  const hash = await hashPassword(password);
+  await run(
+    "INSERT INTO users (email, name, password_hash, role, email_verified) VALUES (?, ?, ?, 'user', 1)",
+    email,
+    name,
+    hash,
+  );
+  return { created: true, email };
+}
+
 export async function registerWithVerification(
   input: z.infer<typeof registerSchema>,
 ): Promise<{ user: PublicUser; needsVerification: boolean; alreadySent?: boolean; waitSec?: number; devCode?: string }> {

@@ -1,0 +1,2680 @@
+openapi: 3.0.3
+info:
+  title: IELTS Learn Web API (Nhóm 14 — IT4409)
+  version: "1.0.0"
+  description: |
+    Đặc tả OpenAPI 3.0.3 đầy đủ cho toàn bộ 95 REST API endpoints của hệ thống IELTS Learn (commit 4a607fb).
+    Sắp xếp theo đúng 11 nhóm nghiệp vụ (API-01 đến API-95) khớp 100% với Bảng 4.3 trong báo cáo.
+    Xác thực phiên bằng Cookie HttpOnly (sid); 5 endpoint công khai khai báo security: [].
+    Mọi phản hồi lỗi đều thống nhất định dạng JSON { "error": "<Thông báo tiếng Việt>" }.
+servers:
+  - url: http://localhost:4000
+    description: Môi trường phát triển cục bộ
+  - url: https://web-production-e144d7ca.up.railway.app
+    description: Bản triển khai trực tuyến trên Railway (HTTPS)
+tags:
+  - name: "Hệ thống & Xác thực"
+    description: "API-01..08: Kiểm tra sức khỏe, đăng ký, đăng nhập, đăng xuất và quản lý hồ sơ/mật khẩu"
+  - name: "Trang chủ, Tiến độ & Cài đặt"
+    description: "API-09..12: Bảng điều khiển 5 trạm, tiến độ 30 ngày/heatmap 84 ngày và cài đặt cá nhân"
+  - name: "Quản trị hệ thống (Admin)"
+    description: "API-13..17: Quản lý tài khoản, phân quyền RBAC, cấu hình hệ thống và báo lỗi bài tập Thì"
+  - name: "Video YouTube, Phụ đề & Độ khó"
+    description: "API-18..32: Feed 17 kênh, tìm kiếm, trích xuất/upload phụ đề, ghi chú, chống gian lận XP và độ khó NGSL"
+  - name: "Tra từ, Dịch thuật & Sổ từ vựng"
+    description: "API-33..44: Tra từ điển + IPA UK/US, dịch đa nguồn (Hy-MT/Google/MyMemory), Sổ từ & Mẫu câu"
+  - name: "Ôn tập lặp lại ngắt quãng FSRS"
+    description: "API-45..52: Hàng đợi đến hạn/hay quên/warmup, chấm thẻ ts-fsrs, hoàn tác Undo và đặt lại"
+  - name: "Luyện tập, Hồ sơ từ & Placement"
+    description: "API-53..59: Sinh/chấm luyện tập 10 chế độ, 38 nhóm nâng band, Hồ sơ từ WordNet và LexTALE"
+  - name: "Bộ từ IELTS 26 Chủ đề"
+    description: "API-60..67: 26 chủ đề IELTS (1.040 từ), SwipeDeck và quản lý bộ từ cá nhân"
+  - name: "Ngữ pháp Thì động từ & Kính thì"
+    description: "API-68..79: 6 bài học 9 thì, luyện thích ứng, soát bài viết NLP compromise và Kính thì video"
+  - name: "Shadowing, Chính tả & Nói 4/3/2"
+    description: "API-80..91: Chấm LCS Shadowing/Chính tả, luyện nói lại đặt câu và kỹ thuật nói trôi chảy 4/3/2"
+  - name: "Thông báo đẩy Web Push (PWA)"
+    description: "API-92..95: Khóa công khai VAPID, đăng ký/hủy thiết bị nhận đẩy và gửi thử nghiệm"
+components:
+  securitySchemes:
+    SessionCookie:
+      type: apiKey
+      in: cookie
+      name: sid
+      description: Cookie phiên HttpOnly, SameSite=Lax (Secure trên HTTPS production)
+  schemas:
+    ErrorResponse:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: string
+          example: Bạn cần đăng nhập
+    PublicUser:
+      type: object
+      required: [id, email, name, role]
+      properties:
+        id: { type: integer, example: 2 }
+        email: { type: string, format: email, example: minh.anh@demo.ieltslearn.vn }
+        name: { type: string, example: Minh Anh }
+        role: { type: string, enum: [user, admin], example: user }
+    HealthResponse:
+      type: object
+      required: [ok, version]
+      properties:
+        ok: { type: boolean, example: true }
+        version: { type: string, example: "1.0.0" }
+    LoginRequest:
+      type: object
+      required: [email, password]
+      properties:
+        email: { type: string, format: email, example: minh.anh@demo.ieltslearn.vn }
+        password: { type: string, minLength: 8, maxLength: 200, example: "********" }
+        remember: { type: boolean, default: true, description: "true = 30 ngày; false = 12 giờ" }
+    ReviewGradeRequest:
+      type: object
+      required: [rating]
+      properties:
+        rating:
+          type: integer
+          enum: [1, 2, 3, 4]
+          description: "1=Quên (Again), 2=Khó (Hard), 3=Nhớ (Good), 4=Dễ (Easy)"
+          example: 3
+    ReviewGradeResponse:
+      type: object
+      required: [card, again, xp]
+      properties:
+        card:
+          type: object
+          properties:
+            id: { type: integer, example: 42 }
+            word: { type: string, example: ubiquitous }
+            state: { type: integer, example: 2 }
+            stability: { type: number, example: 2.31 }
+            difficulty: { type: number, example: 2.12 }
+            scheduled_days: { type: integer, example: 2 }
+            due: { type: string, format: date-time, example: "2026-12-29T01:20:00.000Z" }
+        again: { type: boolean, example: false }
+        xp: { type: integer, example: 2 }
+    PracticeSessionRequest:
+      type: object
+      additionalProperties: false
+      required: [source, mode]
+      properties:
+        source: { type: string, enum: [notebook, topic], example: notebook }
+        topicSlug: { type: string, example: education }
+        mode:
+          type: string
+          enum: [choice, cloze, listen, spelling, match, collocation, wordform, synonym, upgrade, mixed]
+          example: choice
+        count: { type: integer, minimum: 1, maximum: 30, default: 10 }
+        filter: { type: string, enum: [all, learning, hard, new], default: all }
+    PracticeSessionResponse:
+      type: object
+      required: [questions]
+      properties:
+        questions:
+          type: array
+          items:
+            type: object
+            properties:
+              type: { type: string, example: choice }
+              prompt: { type: string, example: ubiquitous }
+              options: { type: array, items: { type: string } }
+              answer: { type: string }
+              wordId: { type: integer }
+paths:
+  /api/health:
+    get:
+      operationId: API-01_get_api_health
+      summary: "API-01 — Kiểm tra trạng thái sức khỏe dịch vụ và phiên bản (Công khai)"
+      tags: ["Hệ thống & Xác thực"]
+      security: []
+      responses:
+        "200":
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthResponse"
+        "400":
+          description: Dữ liệu đầu vào không hợp lệ (ZodError / lỗi nghiệp vụ)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/auth/status:
+    get:
+      operationId: API-02_get_api_auth_status
+      summary: "API-02 — Kiểm tra trạng thái mở đăng ký công khai và cấu hình xác thực (Công khai)"
+      tags: ["Hệ thống & Xác thực"]
+      security: []
+      responses:
+        "200":
+          description: Thành công
+        "400":
+          description: Dữ liệu đầu vào không hợp lệ (ZodError / lỗi nghiệp vụ)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/auth/register:
+    post:
+      operationId: API-03_post_api_auth_register
+      summary: "API-03 — Đăng ký tài khoản học viên mới (role=user) (Công khai)"
+      tags: ["Hệ thống & Xác thực"]
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        "201":
+          description: Thành công
+        "400":
+          description: Dữ liệu đầu vào không hợp lệ (ZodError / lỗi nghiệp vụ)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/auth/login:
+    post:
+      operationId: API-04_post_api_auth_login
+      summary: "API-04 — Đăng nhập bằng email/mật khẩu và cấp Cookie HttpOnly sid (Công khai)"
+      tags: ["Hệ thống & Xác thực"]
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LoginRequest"
+      responses:
+        "200":
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PublicUser"
+        "400":
+          description: Dữ liệu đầu vào không hợp lệ (ZodError / lỗi nghiệp vụ)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/auth/logout:
+    post:
+      operationId: API-05_post_api_auth_logout
+      summary: "API-05 — Đăng xuất, xóa phiên trên máy chủ và xóa Cookie sid (Công khai)"
+      tags: ["Hệ thống & Xác thực"]
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        "200":
+          description: Thành công
+        "400":
+          description: Dữ liệu đầu vào không hợp lệ (ZodError / lỗi nghiệp vụ)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/auth/me:
+    get:
+      operationId: API-06_get_api_auth_me
+      summary: "API-06 — Lấy thông tin tài khoản hiện tại từ phiên đăng nhập (Học viên đã đăng nhập)"
+      tags: ["Hệ thống & Xác thực"]
+      security:
+        - SessionCookie: []
+      responses:
+        "200":
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PublicUser"
+        "400":
+          description: Dữ liệu đầu vào không hợp lệ (ZodError / lỗi nghiệp vụ)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Chưa đăng nhập hoặc phiên hết hạn
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/auth/profile:
+    patch:
+      operationId: API-07_patch_api_auth_profile
+      summary: "API-07 — Cập nhật tên hiển thị của tài khoản (Học viên đã đăng nhập)"
+      tags: ["Hệ thống & Xác thực"]
+      security:
+        - SessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        "200":
+          description: Thành công
+        "400":
+          description: Dữ liệu đầu vào không hợp lệ (ZodError / lỗi nghiệp vụ)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Chưa đăng nhập hoặc phiên hết hạn
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/auth/password:
+    post:
+      operationId: API-08_post_api_auth_password
+      summary: "API-08 — Đổi mật khẩu và thu hồi toàn bộ phiên đăng nhập trên thiết bị khác (Học viên đã đăng nhập)"
+      tags: ["Hệ thống & Xác thực"]
+      security:
+        - SessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        "200":
+          description: Thành công
+        "400":
+          description: Dữ liệu đầu vào không hợp lệ (ZodError / lỗi nghiệp vụ)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Chưa đăng nhập hoặc phiên hết hạn
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/home:
+    get:
+      operationId: API-09_get_api_home
+      summary: "API-09 — Tổng hợp dữ liệu Trang chủ 5 trạm, chuỗi ngày, biểu đồ 14 ngày và Word of the Day (Học viên đã đăng nhập)"
+      tags: ["Trang chủ, Tiến độ & Cài đặt"]
+      security:
+        - SessionCookie: []
+      responses:
+        "200":
+          description: Thành công
+        "400":
+          description: Dữ liệu đầu vào không hợp lệ (ZodError / lỗi nghiệp vụ)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Chưa đăng nhập hoặc phiên hết hạn
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/progress:
+    get:
+      operationId: API-10_get_api_progress
+      summary: "API-10 — Thống kê tiến độ 30 ngày, heatmap 84 ngày, phân bố FSRS và 6 huy hiệu (Học viên đã đăng nhập)"
+      tags: ["Trang chủ, Tiến độ & Cài đặt"]
+      security:
+        - SessionCookie: []
+      responses:
+        "200":
+          description: Thành công
+        "400":
+          description: Dữ liệu đầu vào không hợp lệ (ZodError / lỗi nghiệp vụ)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Chưa đăng nhập hoặc phiên hết hạn
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/settings:
+    get:
+      operationId: API-11_get_api_settings
+      summary: "API-11 — Đọc cài đặt học tập cá nhân (dailyGoal, newPerDay, ttsRate, autoPause) (Học viên đã đăng nhập)"
+      tags: ["Trang chủ, Tiến độ & Cài đặt"]
+      security:
+        - SessionCookie: []
+      responses:
+        "200":
+          description: Thành công
+        "400":
+          description: Dữ liệu đầu vào không hợp lệ (ZodError / lỗi nghiệp vụ)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Chưa đăng nhập hoặc phiên hết hạn
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+    put:
+      operationId: API-12_put_api_settings
+      summary: "API-12 — Cập nhật cài đặt học tập cá nhân (Học viên đã đăng nhập)"
+      tags: ["Trang chủ, Tiến độ & Cài đặt"]
+      security:
+        - SessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        "200":
+          description: Thành công
+        "400":
+          description: Dữ liệu đầu vào không hợp lệ (ZodError / lỗi nghiệp vụ)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Chưa đăng nhập hoặc phiên hết hạn
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/admin/users:
+    get:
+      operationId: API-13_get_api_admin_users
+      summary: "API-13 — Liệt kê toàn bộ người dùng kèm tổng số từ đã lưu (Quản trị viên (Admin))"
+      tags: ["Quản trị hệ thống (Admin)"]
+      security:
+        - SessionCookie: []
+      responses:
+        "200":
+          description: Thành công
+        "400":
+          description: Dữ liệu đầu vào không hợp lệ (ZodError / lỗi nghiệp vụ)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Chưa đăng nhập hoặc phiên hết hạn
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Chỉ quản trị viên được phép truy cập
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/admin/users/{id}:
+    patch:
+      operationId: API-14_patch_api_admin_users_id
+      summary: "API-14 — Thay đổi vai trò admin/user (cấm tự hạ quyền hoặc hạ admin cuối) (Quản trị viên (Admin))"
+      tags: ["Quản trị hệ thống (Admin)"]
+      security:
+        - SessionCookie: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        "200":
+          description: Thành công
+        "400":
+          description: Dữ liệu đầu vào không hợp lệ (ZodError / lỗi nghiệp vụ)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Chưa đăng nhập hoặc phiên hết hạn
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Chỉ quản trị viên được phép truy cập
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/admin/settings:
+    get:
+      operationId: API-15_get_api_admin_settings
+      summary: "API-15 — Đọc cấu hình toàn cục (đăng ký mở, nguồn dịch Hy-MT đã che khóa) (Quản trị viên (Admin))"
+      tags: ["Quản trị hệ thống (Admin)"]
+      security:
+        - SessionCookie: []
+      responses:
+        "200":
+          description: Thành công
+        "400":
+          description: Dữ liệu đầu vào không hợp lệ (ZodError / lỗi nghiệp vụ)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Chưa đăng nhập hoặc phiên hết hạn
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Chỉ quản trị viên được phép truy cập
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+    put:
+      operationId: API-16_put_api_admin_settings
+      summary: "API-16 — Cập nhật cấu hình toàn cục và nguồn dịch Hy-MT (Quản trị viên (Admin))"
+      tags: ["Quản trị hệ thống (Admin)"]
+      security:
+        - SessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        "200":
+          description: Thành công
+        "400":
+          description: Dữ liệu đầu vào không hợp lệ (ZodError / lỗi nghiệp vụ)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Chưa đăng nhập hoặc phiên hết hạn
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Chỉ quản trị viên được phép truy cập
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/admin/tense-reports:
+    get:
+      operationId: API-17_get_api_admin_tense_reports
+      summary: "API-17 — Xem danh sách báo lỗi bài tập Thì động từ (tuyến quản trị) (Quản trị viên (Admin))"
+      tags: ["Quản trị hệ thống (Admin)"]
+      security:
+        - SessionCookie: []
+      responses:
+        "200":
+          description: Thành công
+        "400":
+          description: Dữ liệu đầu vào không hợp lệ (ZodError / lỗi nghiệp vụ)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Chưa đăng nhập hoặc phiên hết hạn
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Chỉ quản trị viên được phép truy cập
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/videos/chips:
+    get:
+      operationId: API-18_get_api_videos_chips
+      summary: "API-18 — Lấy danh sách 12 chip chủ đề lọc video Khám phá (Học viên đã đăng nhập)"
+      tags: ["Video YouTube, Phụ đề & Độ khó"]
+      security:
+        - SessionCookie: []
+      responses:
+        "200":
+          description: Thành công
+        "400":
+          description: Dữ liệu đầu vào không hợp lệ (ZodError / lỗi nghiệp vụ)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Chưa đăng nhập hoặc phiên hết hạn
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/videos/feed:
+    get:
+      operationId: API-19_get_api_videos_feed
+      summary: "API-19 — Lấy feed video trộn từ 17 kênh tuyển chọn có phân trang cursor (Học viên đã đăng nhập)"
+      tags: ["Video YouTube, Phụ đề & Độ khó"]
+      security:
+        - SessionCookie: []
+      responses:
+        "200":
+          description: Thành công
+        "400":
+          description: Dữ liệu đầu vào không hợp lệ (ZodError / lỗi nghiệp vụ)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Chưa đăng nhập hoặc phiên hết hạn
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/videos/search:
+    get:
+      operationId: API-20_get_api_videos_search
+      summary: "API-20 — Tìm kiếm video YouTube tiếng Anh có phụ đề (Học viên đã đăng nhập)"
+      tags: ["Video YouTube, Phụ đề & Độ khó"]
+      security:
+        - SessionCookie: []
+      responses:
+        "200":
+          description: Thành công
+        "400":
+          description: Dữ liệu đầu vào không hợp lệ (ZodError / lỗi nghiệp vụ)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Chưa đăng nhập hoặc phiên hết hạn
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/videos/channels:
+    get:
+      operationId: API-21_get_api_videos_channels
+      summary: "API-21 — Lấy danh sách 17 kênh YouTube học IELTS tuyển chọn (Học viên đã đăng nhập)"
+      tags: ["Video YouTube, Phụ đề & Độ khó"]
+      security:
+        - SessionCookie: []
+      responses:
+        "200":
+          description: Thành công
+        "400":
+          description: Dữ liệu đầu vào không hợp lệ (ZodError / lỗi nghiệp vụ)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Chưa đăng nhập hoặc phiên hết hạn
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/videos/channels/{id}:
+    get:
+      operationId: API-22_get_api_videos_channels_id
+      summary: "API-22 — Lấy danh sách video của một kênh YouTube cụ thể (Học viên đã đăng nhập)"
+      tags: ["Video YouTube, Phụ đề & Độ khó"]
+      security:
+        - SessionCookie: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Thành công
+        "400":
+          description: Dữ liệu đầu vào không hợp lệ (ZodError / lỗi nghiệp vụ)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Chưa đăng nhập hoặc phiên hết hạn
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/videos/history:
+    get:
+      operationId: API-23_get_api_videos_history
+      summary: "API-23 — Lấy lịch sử xem và danh sách video đã lưu của học viên (Học viên đã đăng nhập)"
+      tags: ["Video YouTube, Phụ đề & Độ khó"]
+      security:
+        - SessionCookie: []
+      responses:
+        "200":
+          description: Thành công
+        "400":
+          description: Dữ liệu đầu vào không hợp lệ (ZodError / lỗi nghiệp vụ)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Chưa đăng nhập hoặc phiên hết hạn
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/videos/{id}:
+    get:
+      operationId: API-24_get_api_videos_id
+      summary: "API-24 — Lấy metadata và phụ đề tách câu của video (cache PostgreSQL → InnerTube → Supadata) (Học viên đã đăng nhập)"
+      tags: ["Video YouTube, Phụ đề & Độ khó"]
+      security:
+        - SessionCookie: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Thành công
+        "400":
+          description: Dữ liệu đầu vào không hợp lệ (ZodError / lỗi nghiệp vụ)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Chưa đăng nhập hoặc phiên hết hạn
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/videos/{id}/transcript:
+    post:
+      operationId: API-25_post_api_videos_id_transcript
+      summary: "API-25 — Tải lên phụ đề thủ công định dạng .srt/.vtt (tối đa 500 KB) (Học viên đã đăng nhập)"
+      tags: ["Video YouTube, Phụ đề & Độ khó"]
+      security:
+        - SessionCookie: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        "200":
+          description: Thành công
+        "400":
+          description: Dữ liệu đầu vào không hợp lệ (ZodError / lỗi nghiệp vụ)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Chưa đăng nhập hoặc phiên hết hạn
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/videos/{id}/saved:
+    put:
+      operationId: API-26_put_api_videos_id_saved
+      summary: "API-26 — Đánh dấu lưu hoặc bỏ lưu video vào Thư viện cá nhân (Học viên đã đăng nhập)"
+      tags: ["Video YouTube, Phụ đề & Độ khó"]
+      security:
+        - SessionCookie: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        "200":
+          description: Thành công
+        "400":
+          description: Dữ liệu đầu vào không hợp lệ (ZodError / lỗi nghiệp vụ)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Chưa đăng nhập hoặc phiên hết hạn
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/videos/{id}/history:
+    delete:
+      operationId: API-27_delete_api_videos_id_history
+      summary: "API-27 — Ẩn mềm (hidden=1) một video khỏi danh sách lịch sử xem (Học viên đã đăng nhập)"
+      tags: ["Video YouTube, Phụ đề & Độ khó"]
+      security:
+        - SessionCookie: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "204":
+          description: Thành công
+        "400":
+          description: Dữ liệu đầu vào không hợp lệ (ZodError / lỗi nghiệp vụ)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Chưa đăng nhập hoặc phiên hết hạn
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/videos/{id}/notes:
+    get:
+      operationId: API-28_get_api_videos_id_notes
+      summary: "API-28 — Lấy các ghi chú theo mốc thời gian trên video (Học viên đã đăng nhập)"
+      tags: ["Video YouTube, Phụ đề & Độ khó"]
+      security:
+        - SessionCookie: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Thành công
+        "400":
+          description: Dữ liệu đầu vào không hợp lệ (ZodError / lỗi nghiệp vụ)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Chưa đăng nhập hoặc phiên hết hạn
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+    post:
+      operationId: API-29_post_api_videos_id_notes
+      summary: "API-29 — Thêm ghi chú mới gắn mốc giây trên video (Học viên đã đăng nhập)"
+      tags: ["Video YouTube, Phụ đề & Độ khó"]
+      security:
+        - SessionCookie: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        "201":
+          description: Thành công
+        "400":
+          description: Dữ liệu đầu vào không hợp lệ (ZodError / lỗi nghiệp vụ)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Chưa đăng nhập hoặc phiên hết hạn
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/videos/{id}/notes/{noteId}:
+    delete:
+      operationId: API-30_delete_api_videos_id_notes_noteId
+      summary: "API-30 — Xóa ghi chú của học viên trên video (Học viên đã đăng nhập)"
+      tags: ["Video YouTube, Phụ đề & Độ khó"]
+      security:
+        - SessionCookie: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: noteId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "204":
+          description: Thành công
+        "400":
+          description: Dữ liệu đầu vào không hợp lệ (ZodError / lỗi nghiệp vụ)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Chưa đăng nhập hoặc phiên hết hạn
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/videos/{id}/progress:
+    post:
+      operationId: API-31_post_api_videos_id_progress
+      summary: "API-31 — Cập nhật mốc giây xem cuối và cộng XP (giới hạn chống gian lận thời gian thực) (Học viên đã đăng nhập)"
+      tags: ["Video YouTube, Phụ đề & Độ khó"]
+      security:
+        - SessionCookie: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        "200":
+          description: Thành công
+        "400":
+          description: Dữ liệu đầu vào không hợp lệ (ZodError / lỗi nghiệp vụ)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Chưa đăng nhập hoặc phiên hết hạn
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/videos/{id}/difficulty:
+    get:
+      operationId: API-32_get_api_videos_id_difficulty
+      summary: "API-32 — Đánh giá độ khó video theo độ phủ NGSL 1.2 và vốn từ của học viên (Học viên đã đăng nhập)"
+      tags: ["Video YouTube, Phụ đề & Độ khó"]
+      security:
+        - SessionCookie: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Thành công
+        "400":
+          description: Dữ liệu đầu vào không hợp lệ (ZodError / lỗi nghiệp vụ)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Chưa đăng nhập hoặc phiên hết hạn
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/lookup:
+    get:
+      operationId: API-33_get_api_lookup
+      summary: "API-33 — Tra định nghĩa, phiên âm IPA UK/US, âm thanh và dịch nghĩa từ/cụm từ (Học viên đã đăng nhập)"
+      tags: ["Tra từ, Dịch thuật & Sổ từ vựng"]
+      security:
+        - SessionCookie: []
+      responses:
+        "200":
+          description: Thành công
+        "400":
+          description: Dữ liệu đầu vào không hợp lệ (ZodError / lỗi nghiệp vụ)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Chưa đăng nhập hoặc phiên hết hạn
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/translate:
+    post:
+      operationId: API-34_post_api_translate
+      summary: "API-34 — Dịch một câu hoặc đoạn văn Anh–Việt (fallback Hy-MT → Google → MyMemory) (Học viên đã đăng nhập)"
+      tags: ["Tra từ, Dịch thuật & Sổ từ vựng"]
+      security:
+        - SessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        "200":
+          description: Thành công
+        "400":
+          description: Dữ liệu đầu vào không hợp lệ (ZodError / lỗi nghiệp vụ)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Chưa đăng nhập hoặc phiên hết hạn
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/translate/batch:
+    post:
+      operationId: API-35_post_api_translate_batch
+      summary: "API-35 — Dịch hàng loạt nhiều câu phụ đề có gom trùng và tận dụng cache (Học viên đã đăng nhập)"
+      tags: ["Tra từ, Dịch thuật & Sổ từ vựng"]
+      security:
+        - SessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        "200":
+          description: Thành công
+        "400":
+          description: Dữ liệu đầu vào không hợp lệ (ZodError / lỗi nghiệp vụ)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Chưa đăng nhập hoặc phiên hết hạn
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/translate/providers:
+    get:
+      operationId: API-36_get_api_translate_providers
+      summary: "API-36 — Kiểm tra trạng thái khả dụng của các nguồn dịch hiện tại (Học viên đã đăng nhập)"
+      tags: ["Tra từ, Dịch thuật & Sổ từ vựng"]
+      security:
+        - SessionCookie: []
+      responses:
+        "200":
+          description: Thành công
+        "400":
+          description: Dữ liệu đầu vào không hợp lệ (ZodError / lỗi nghiệp vụ)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Chưa đăng nhập hoặc phiên hết hạn
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/translate/hymt/test:
+    post:
+      operationId: API-37_post_api_translate_hymt_test
+      summary: "API-37 — Kiểm thử kết nối và đo độ trễ máy chủ dịch Hy-MT (Quản trị viên (Admin))"
+      tags: ["Tra từ, Dịch thuật & Sổ từ vựng"]
+      security:
+        - SessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        "200":
+          description: Thành công
+        "400":
+          description: Dữ liệu đầu vào không hợp lệ (ZodError / lỗi nghiệp vụ)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Chưa đăng nhập hoặc phiên hết hạn
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Chỉ quản trị viên được phép truy cập
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/words:
+    post:
+      operationId: API-38_post_api_words
+      summary: "API-38 — Lưu từ mới vào Sổ từ vựng cá nhân (chống trùng UNIQUE, cộng +3 XP) (Học viên đã đăng nhập)"
+      tags: ["Tra từ, Dịch thuật & Sổ từ vựng"]
+      security:
+        - SessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        "200":
+          description: Thành công
+        "400":
+          description: Dữ liệu đầu vào không hợp lệ (ZodError / lỗi nghiệp vụ)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Chưa đăng nhập hoặc phiên hết hạn
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+    get:
+      operationId: API-39_get_api_words
+      summary: "API-39 — Truy vấn, tìm kiếm, lọc và sắp xếp Sổ từ vựng cá nhân (Học viên đã đăng nhập)"
+      tags: ["Tra từ, Dịch thuật & Sổ từ vựng"]
+      security:
+        - SessionCookie: []
+      responses:
+        "200":
+          description: Thành công
+        "400":
+          description: Dữ liệu đầu vào không hợp lệ (ZodError / lỗi nghiệp vụ)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Chưa đăng nhập hoặc phiên hết hạn
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/words/{id}:
+    patch:
+      operationId: API-40_patch_api_words_id
+      summary: "API-40 — Cập nhật nghĩa, ghi chú hoặc đánh dấu đã thuộc cho một từ (Học viên đã đăng nhập)"
+      tags: ["Tra từ, Dịch thuật & Sổ từ vựng"]
+      security:
+        - SessionCookie: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        "200":
+          description: Thành công
+        "400":
+          description: Dữ liệu đầu vào không hợp lệ (ZodError / lỗi nghiệp vụ)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Chưa đăng nhập hoặc phiên hết hạn
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+    delete:
+      operationId: API-41_delete_api_words_id
+      summary: "API-41 — Xóa một từ khỏi Sổ từ vựng cá nhân (Học viên đã đăng nhập)"
+      tags: ["Tra từ, Dịch thuật & Sổ từ vựng"]
+      security:
+        - SessionCookie: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Thành công
+        "400":
+          description: Dữ liệu đầu vào không hợp lệ (ZodError / lỗi nghiệp vụ)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Chưa đăng nhập hoặc phiên hết hạn
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/phrases:
+    get:
+      operationId: API-42_get_api_phrases
+      summary: "API-42 — Lấy danh sách mẫu câu và cụm từ đã lưu (Học viên đã đăng nhập)"
+      tags: ["Tra từ, Dịch thuật & Sổ từ vựng"]
+      security:
+        - SessionCookie: []
+      responses:
+        "200":
+          description: Thành công
+        "400":
+          description: Dữ liệu đầu vào không hợp lệ (ZodError / lỗi nghiệp vụ)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Chưa đăng nhập hoặc phiên hết hạn
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+    post:
+      operationId: API-43_post_api_phrases
+      summary: "API-43 — Lưu mẫu câu hoặc cụm từ mới kèm ngữ cảnh video (Học viên đã đăng nhập)"
+      tags: ["Tra từ, Dịch thuật & Sổ từ vựng"]
+      security:
+        - SessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        "201":
+          description: Thành công
+        "400":
+          description: Dữ liệu đầu vào không hợp lệ (ZodError / lỗi nghiệp vụ)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Chưa đăng nhập hoặc phiên hết hạn
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/phrases/{id}:
+    delete:
+      operationId: API-44_delete_api_phrases_id
+      summary: "API-44 — Xóa một mẫu câu đã lưu (Học viên đã đăng nhập)"
+      tags: ["Tra từ, Dịch thuật & Sổ từ vựng"]
+      security:
+        - SessionCookie: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Thành công
+        "400":
+          description: Dữ liệu đầu vào không hợp lệ (ZodError / lỗi nghiệp vụ)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Chưa đăng nhập hoặc phiên hết hạn
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/review/due:
+    get:
+      operationId: API-45_get_api_review_due
+      summary: "API-45 — Lấy hàng đợi thẻ từ đến hạn và thẻ mới trong hạn mức ngày giờ VN (Học viên đã đăng nhập)"
+      tags: ["Ôn tập lặp lại ngắt quãng FSRS"]
+      security:
+        - SessionCookie: []
+      responses:
+        "200":
+          description: Thành công
+        "400":
+          description: Dữ liệu đầu vào không hợp lệ (ZodError / lỗi nghiệp vụ)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Chưa đăng nhập hoặc phiên hết hạn
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/review/hard:
+    get:
+      operationId: API-46_get_api_review_hard
+      summary: "API-46 — Lấy danh sách các từ hay quên (lapses cao / độ khó D lớn) (Học viên đã đăng nhập)"
+      tags: ["Ôn tập lặp lại ngắt quãng FSRS"]
+      security:
+        - SessionCookie: []
+      responses:
+        "200":
+          description: Thành công
+        "400":
+          description: Dữ liệu đầu vào không hợp lệ (ZodError / lỗi nghiệp vụ)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Chưa đăng nhập hoặc phiên hết hạn
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/review/warmup:
+    get:
+      operationId: API-47_get_api_review_warmup
+      summary: "API-47 — Lấy tối đa 5 thẻ ưu tiên khởi động nhanh (Học viên đã đăng nhập)"
+      tags: ["Ôn tập lặp lại ngắt quãng FSRS"]
+      security:
+        - SessionCookie: []
+      responses:
+        "200":
+          description: Thành công
+        "400":
+          description: Dữ liệu đầu vào không hợp lệ (ZodError / lỗi nghiệp vụ)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Chưa đăng nhập hoặc phiên hết hạn
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/review/phrases/due:
+    get:
+      operationId: API-48_get_api_review_phrases_due
+      summary: "API-48 — Lấy hàng đợi mẫu câu đến hạn ôn theo FSRS (Học viên đã đăng nhập)"
+      tags: ["Ôn tập lặp lại ngắt quãng FSRS"]
+      security:
+        - SessionCookie: []
+      responses:
+        "200":
+          description: Thành công
+        "400":
+          description: Dữ liệu đầu vào không hợp lệ (ZodError / lỗi nghiệp vụ)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Chưa đăng nhập hoặc phiên hết hạn
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/review/phrases/{id}:
+    post:
+      operationId: API-49_post_api_review_phrases_id
+      summary: "API-49 — Chấm điểm ôn tập FSRS cho một mẫu câu (Học viên đã đăng nhập)"
+      tags: ["Ôn tập lặp lại ngắt quãng FSRS"]
+      security:
+        - SessionCookie: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        "200":
+          description: Thành công
+        "400":
+          description: Dữ liệu đầu vào không hợp lệ (ZodError / lỗi nghiệp vụ)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Chưa đăng nhập hoặc phiên hết hạn
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/review/undo:
+    post:
+      operationId: API-50_post_api_review_undo
+      summary: "API-50 — Hoàn tác lượt chấm thẻ FSRS gần nhất (khôi phục 10 cột và trừ XP) (Học viên đã đăng nhập)"
+      tags: ["Ôn tập lặp lại ngắt quãng FSRS"]
+      security:
+        - SessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        "200":
+          description: Thành công
+        "400":
+          description: Dữ liệu đầu vào không hợp lệ (ZodError / lỗi nghiệp vụ)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Chưa đăng nhập hoặc phiên hết hạn
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/review/{wordId}/reset:
+    post:
+      operationId: API-51_post_api_review_wordId_reset
+      summary: "API-51 — Đặt lại trạng thái FSRS của một từ về thẻ mới (Học viên đã đăng nhập)"
+      tags: ["Ôn tập lặp lại ngắt quãng FSRS"]
+      security:
+        - SessionCookie: []
+      parameters:
+        - name: wordId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        "200":
+          description: Thành công
+        "400":
+          description: Dữ liệu đầu vào không hợp lệ (ZodError / lỗi nghiệp vụ)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Chưa đăng nhập hoặc phiên hết hạn
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/review/{wordId}:
+    post:
+      operationId: API-52_post_api_review_wordId
+      summary: "API-52 — Chấm thẻ từ FSRS (4 mức 1..4) nguyên tử trong giao dịch PostgreSQL (BEGIN/COMMIT) (Học viên đã đăng nhập)"
+      tags: ["Ôn tập lặp lại ngắt quãng FSRS"]
+      security:
+        - SessionCookie: []
+      parameters:
+        - name: wordId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ReviewGradeRequest"
+      responses:
+        "200":
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReviewGradeResponse"
+        "400":
+          description: Dữ liệu đầu vào không hợp lệ (ZodError / lỗi nghiệp vụ)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Chưa đăng nhập hoặc phiên hết hạn
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/practice/session:
+    post:
+      operationId: API-53_post_api_practice_session
+      summary: "API-53 — Sinh phiên câu hỏi luyện tập 10 chế độ trộn bằng Fisher-Yates O(n) (Học viên đã đăng nhập)"
+      tags: ["Luyện tập, Hồ sơ từ & Placement"]
+      security:
+        - SessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PracticeSessionRequest"
+      responses:
+        "200":
+          description: Thành công
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PracticeSessionResponse"
+        "400":
+          description: Dữ liệu đầu vào không hợp lệ (ZodError / lỗi nghiệp vụ)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Chưa đăng nhập hoặc phiên hết hạn
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/practice/result:
+    post:
+      operationId: API-54_post_api_practice_result
+      summary: "API-54 — Ghi nhận kết quả phiên luyện tập và cộng điểm XP (Học viên đã đăng nhập)"
+      tags: ["Luyện tập, Hồ sơ từ & Placement"]
+      security:
+        - SessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        "200":
+          description: Thành công
+        "400":
+          description: Dữ liệu đầu vào không hợp lệ (ZodError / lỗi nghiệp vụ)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Chưa đăng nhập hoặc phiên hết hạn
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/practice/upgrades:
+    get:
+      operationId: API-55_get_api_practice_upgrades
+      summary: "API-55 — Lấy 38 nhóm từ vựng nâng band IELTS (từ cơ bản lên học thuật) (Học viên đã đăng nhập)"
+      tags: ["Luyện tập, Hồ sơ từ & Placement"]
+      security:
+        - SessionCookie: []
+      responses:
+        "200":
+          description: Thành công
+        "400":
+          description: Dữ liệu đầu vào không hợp lệ (ZodError / lỗi nghiệp vụ)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Chưa đăng nhập hoặc phiên hết hạn
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/profile/{term}:
+    get:
+      operationId: API-56_get_api_profile_term
+      summary: "API-56 — Xem Hồ sơ từ chuyên sâu (họ từ WordNet 3.1, collocations, câu ngữ cảnh) (Học viên đã đăng nhập)"
+      tags: ["Luyện tập, Hồ sơ từ & Placement"]
+      security:
+        - SessionCookie: []
+      parameters:
+        - name: term
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Thành công
+        "400":
+          description: Dữ liệu đầu vào không hợp lệ (ZodError / lỗi nghiệp vụ)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Chưa đăng nhập hoặc phiên hết hạn
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/placement/test:
+    get:
+      operationId: API-57_get_api_placement_test
+      summary: "API-57 — Sinh đề kiểm tra ước lượng vốn từ 52 mục theo chuẩn LexTALE (Học viên đã đăng nhập)"
+      tags: ["Luyện tập, Hồ sơ từ & Placement"]
+      security:
+        - SessionCookie: []
+      responses:
+        "200":
+          description: Thành công
+        "400":
+          description: Dữ liệu đầu vào không hợp lệ (ZodError / lỗi nghiệp vụ)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Chưa đăng nhập hoặc phiên hết hạn
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/placement/last:
+    get:
+      operationId: API-58_get_api_placement_last
+      summary: "API-58 — Lấy kết quả bài kiểm tra Placement gần nhất (Học viên đã đăng nhập)"
+      tags: ["Luyện tập, Hồ sơ từ & Placement"]
+      security:
+        - SessionCookie: []
+      responses:
+        "200":
+          description: Thành công
+        "400":
+          description: Dữ liệu đầu vào không hợp lệ (ZodError / lỗi nghiệp vụ)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Chưa đăng nhập hoặc phiên hết hạn
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/placement/result:
+    post:
+      operationId: API-59_post_api_placement_result
+      summary: "API-59 — Chấm bài Placement, hiệu chỉnh tỉ lệ đoán mò và lưu lịch sử (Học viên đã đăng nhập)"
+      tags: ["Luyện tập, Hồ sơ từ & Placement"]
+      security:
+        - SessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        "200":
+          description: Thành công
+        "400":
+          description: Dữ liệu đầu vào không hợp lệ (ZodError / lỗi nghiệp vụ)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Chưa đăng nhập hoặc phiên hết hạn
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/topics:
+    get:
+      operationId: API-60_get_api_topics
+      summary: "API-60 — Lấy danh sách 26 chủ đề IELTS công khai và các bộ từ cá nhân (Học viên đã đăng nhập)"
+      tags: ["Bộ từ IELTS 26 Chủ đề"]
+      security:
+        - SessionCookie: []
+      responses:
+        "200":
+          description: Thành công
+        "400":
+          description: Dữ liệu đầu vào không hợp lệ (ZodError / lỗi nghiệp vụ)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Chưa đăng nhập hoặc phiên hết hạn
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+    post:
+      operationId: API-64_post_api_topics
+      summary: "API-64 — Tạo mới một bộ từ cá nhân (Học viên đã đăng nhập)"
+      tags: ["Bộ từ IELTS 26 Chủ đề"]
+      security:
+        - SessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        "201":
+          description: Thành công
+        "400":
+          description: Dữ liệu đầu vào không hợp lệ (ZodError / lỗi nghiệp vụ)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Chưa đăng nhập hoặc phiên hết hạn
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/topics/{slug}:
+    get:
+      operationId: API-61_get_api_topics_slug
+      summary: "API-61 — Xem chi tiết danh sách từ và tiến độ của một chủ đề (Học viên đã đăng nhập)"
+      tags: ["Bộ từ IELTS 26 Chủ đề"]
+      security:
+        - SessionCookie: []
+      parameters:
+        - name: slug
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Thành công
+        "400":
+          description: Dữ liệu đầu vào không hợp lệ (ZodError / lỗi nghiệp vụ)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Chưa đăng nhập hoặc phiên hết hạn
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+    delete:
+      operationId: API-65_delete_api_topics_slug
+      summary: "API-65 — Xóa bộ từ cá nhân thuộc người dùng (Học viên đã đăng nhập)"
+      tags: ["Bộ từ IELTS 26 Chủ đề"]
+      security:
+        - SessionCookie: []
+      parameters:
+        - name: slug
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Thành công
+        "400":
+          description: Dữ liệu đầu vào không hợp lệ (ZodError / lỗi nghiệp vụ)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Chưa đăng nhập hoặc phiên hết hạn
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/topics/{slug}/add:
+    post:
+      operationId: API-62_post_api_topics_slug_add
+      summary: "API-62 — Thêm một từ hoặc toàn bộ từ của chủ đề vào Sổ từ vựng (Học viên đã đăng nhập)"
+      tags: ["Bộ từ IELTS 26 Chủ đề"]
+      security:
+        - SessionCookie: []
+      parameters:
+        - name: slug
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        "200":
+          description: Thành công
+        "400":
+          description: Dữ liệu đầu vào không hợp lệ (ZodError / lỗi nghiệp vụ)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Chưa đăng nhập hoặc phiên hết hạn
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/topics/{slug}/seen:
+    post:
+      operationId: API-63_post_api_topics_slug_seen
+      summary: "API-63 — Ghi nhận trạng thái đã biết/chưa biết khi lướt SwipeDeck (Học viên đã đăng nhập)"
+      tags: ["Bộ từ IELTS 26 Chủ đề"]
+      security:
+        - SessionCookie: []
+      parameters:
+        - name: slug
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        "200":
+          description: Thành công
+        "400":
+          description: Dữ liệu đầu vào không hợp lệ (ZodError / lỗi nghiệp vụ)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Chưa đăng nhập hoặc phiên hết hạn
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/topics/{slug}/words:
+    post:
+      operationId: API-66_post_api_topics_slug_words
+      summary: "API-66 — Thêm từ mới vào bộ từ cá nhân (Học viên đã đăng nhập)"
+      tags: ["Bộ từ IELTS 26 Chủ đề"]
+      security:
+        - SessionCookie: []
+      parameters:
+        - name: slug
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        "200":
+          description: Thành công
+        "400":
+          description: Dữ liệu đầu vào không hợp lệ (ZodError / lỗi nghiệp vụ)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Chưa đăng nhập hoặc phiên hết hạn
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/topics/{slug}/words/{wordId}:
+    delete:
+      operationId: API-67_delete_api_topics_slug_words_wordId
+      summary: "API-67 — Xóa một từ khỏi bộ từ cá nhân (Học viên đã đăng nhập)"
+      tags: ["Bộ từ IELTS 26 Chủ đề"]
+      security:
+        - SessionCookie: []
+      parameters:
+        - name: slug
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: wordId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Thành công
+        "400":
+          description: Dữ liệu đầu vào không hợp lệ (ZodError / lỗi nghiệp vụ)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Chưa đăng nhập hoặc phiên hết hạn
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/tenses:
+    get:
+      operationId: API-68_get_api_tenses
+      summary: "API-68 — Lấy tổng quan 6 bài học về 9 thì động từ và tiến độ (Học viên đã đăng nhập)"
+      tags: ["Ngữ pháp Thì động từ & Kính thì"]
+      security:
+        - SessionCookie: []
+      responses:
+        "200":
+          description: Thành công
+        "400":
+          description: Dữ liệu đầu vào không hợp lệ (ZodError / lỗi nghiệp vụ)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Chưa đăng nhập hoặc phiên hết hạn
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/tenses/lessons/{id}:
+    get:
+      operationId: API-69_get_api_tenses_lessons_id
+      summary: "API-69 — Lấy nội dung chi tiết, trục thời gian và dấu hiệu nhận biết của 1 bài học Thì (Học viên đã đăng nhập)"
+      tags: ["Ngữ pháp Thì động từ & Kính thì"]
+      security:
+        - SessionCookie: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Thành công
+        "400":
+          description: Dữ liệu đầu vào không hợp lệ (ZodError / lỗi nghiệp vụ)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Chưa đăng nhập hoặc phiên hết hạn
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/tenses/session:
+    get:
+      operationId: API-70_get_api_tenses_session
+      summary: "API-70 — Sinh phiên bài tập luyện thì thích ứng theo điểm yếu (Học viên đã đăng nhập)"
+      tags: ["Ngữ pháp Thì động từ & Kính thì"]
+      security:
+        - SessionCookie: []
+      responses:
+        "200":
+          description: Thành công
+        "400":
+          description: Dữ liệu đầu vào không hợp lệ (ZodError / lỗi nghiệp vụ)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Chưa đăng nhập hoặc phiên hết hạn
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/tenses/recognize:
+    post:
+      operationId: API-71_post_api_tenses_recognize
+      summary: "API-71 — Phân tích và nhận diện thì động từ trong một câu bằng NLP compromise (Học viên đã đăng nhập)"
+      tags: ["Ngữ pháp Thì động từ & Kính thì"]
+      security:
+        - SessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        "200":
+          description: Thành công
+        "400":
+          description: Dữ liệu đầu vào không hợp lệ (ZodError / lỗi nghiệp vụ)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Chưa đăng nhập hoặc phiên hết hạn
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/tenses/check:
+    post:
+      operationId: API-72_post_api_tenses_check
+      summary: "API-72 — Chấm một câu trả lời bài tập Thì và ghi nhận attempt (Học viên đã đăng nhập)"
+      tags: ["Ngữ pháp Thì động từ & Kính thì"]
+      security:
+        - SessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        "200":
+          description: Thành công
+        "400":
+          description: Dữ liệu đầu vào không hợp lệ (ZodError / lỗi nghiệp vụ)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Chưa đăng nhập hoặc phiên hết hạn
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/tenses/analyze:
+    post:
+      operationId: API-73_post_api_tenses_analyze
+      summary: "API-73 — Phân tích bài viết tiếng Anh phát hiện các thì và lỗi thường gặp (Học viên đã đăng nhập)"
+      tags: ["Ngữ pháp Thì động từ & Kính thì"]
+      security:
+        - SessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        "200":
+          description: Thành công
+        "400":
+          description: Dữ liệu đầu vào không hợp lệ (ZodError / lỗi nghiệp vụ)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Chưa đăng nhập hoặc phiên hết hạn
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/tenses/prompts:
+    get:
+      operationId: API-74_get_api_tenses_prompts
+      summary: "API-74 — Lấy danh sách 16 đề viết luyện thì động từ (Học viên đã đăng nhập)"
+      tags: ["Ngữ pháp Thì động từ & Kính thì"]
+      security:
+        - SessionCookie: []
+      responses:
+        "200":
+          description: Thành công
+        "400":
+          description: Dữ liệu đầu vào không hợp lệ (ZodError / lỗi nghiệp vụ)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Chưa đăng nhập hoặc phiên hết hạn
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/tenses/writings:
+    get:
+      operationId: API-75_get_api_tenses_writings
+      summary: "API-75 — Lấy lịch sử các bài viết đã nộp và phân tích (Học viên đã đăng nhập)"
+      tags: ["Ngữ pháp Thì động từ & Kính thì"]
+      security:
+        - SessionCookie: []
+      responses:
+        "200":
+          description: Thành công
+        "400":
+          description: Dữ liệu đầu vào không hợp lệ (ZodError / lỗi nghiệp vụ)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Chưa đăng nhập hoặc phiên hết hạn
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+    post:
+      operationId: API-76_post_api_tenses_writings
+      summary: "API-76 — Nộp bài viết luyện thì, lưu phân tích NLP và cộng +8 XP (Học viên đã đăng nhập)"
+      tags: ["Ngữ pháp Thì động từ & Kính thì"]
+      security:
+        - SessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        "201":
+          description: Thành công
+        "400":
+          description: Dữ liệu đầu vào không hợp lệ (ZodError / lỗi nghiệp vụ)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Chưa đăng nhập hoặc phiên hết hạn
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/tenses/reports:
+    post:
+      operationId: API-77_post_api_tenses_reports
+      summary: "API-77 — Gửi báo lỗi một câu bài tập Thì động từ (Học viên đã đăng nhập)"
+      tags: ["Ngữ pháp Thì động từ & Kính thì"]
+      security:
+        - SessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        "201":
+          description: Thành công
+        "400":
+          description: Dữ liệu đầu vào không hợp lệ (ZodError / lỗi nghiệp vụ)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Chưa đăng nhập hoặc phiên hết hạn
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+    get:
+      operationId: API-78_get_api_tenses_reports
+      summary: "API-78 — Lấy danh sách báo lỗi bài tập Thì động từ (dành cho quản trị viên) (Quản trị viên (Admin))"
+      tags: ["Ngữ pháp Thì động từ & Kính thì"]
+      security:
+        - SessionCookie: []
+      responses:
+        "200":
+          description: Thành công
+        "400":
+          description: Dữ liệu đầu vào không hợp lệ (ZodError / lỗi nghiệp vụ)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Chưa đăng nhập hoặc phiên hết hạn
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Chỉ quản trị viên được phép truy cập
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/videos/{id}/tenses:
+    get:
+      operationId: API-79_get_api_videos_id_tenses
+      summary: "API-79 — Phân tích Kính thì trên toàn bộ phụ đề video (có nhường event loop mỗi 40 câu) (Học viên đã đăng nhập)"
+      tags: ["Ngữ pháp Thì động từ & Kính thì"]
+      security:
+        - SessionCookie: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Thành công
+        "400":
+          description: Dữ liệu đầu vào không hợp lệ (ZodError / lỗi nghiệp vụ)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Chưa đăng nhập hoặc phiên hết hạn
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/shadowing/result:
+    post:
+      operationId: API-80_post_api_shadowing_result
+      summary: "API-80 — Lưu điểm chấm LCS của lượt luyện nói đuổi Shadowing và cộng XP (Học viên đã đăng nhập)"
+      tags: ["Shadowing, Chính tả & Nói 4/3/2"]
+      security:
+        - SessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        "200":
+          description: Thành công
+        "400":
+          description: Dữ liệu đầu vào không hợp lệ (ZodError / lỗi nghiệp vụ)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Chưa đăng nhập hoặc phiên hết hạn
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/dictation/result:
+    post:
+      operationId: API-81_post_api_dictation_result
+      summary: "API-81 — Lưu điểm chấm LCS của lượt Chép chính tả và cộng XP (Học viên đã đăng nhập)"
+      tags: ["Shadowing, Chính tả & Nói 4/3/2"]
+      security:
+        - SessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        "200":
+          description: Thành công
+        "400":
+          description: Dữ liệu đầu vào không hợp lệ (ZodError / lỗi nghiệp vụ)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Chưa đăng nhập hoặc phiên hết hạn
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/speaking/session:
+    get:
+      operationId: API-82_get_api_speaking_session
+      summary: "API-82 — Lấy danh sách từ/mẫu câu gợi ý cho phiên Luyện nói lại đặt câu (Học viên đã đăng nhập)"
+      tags: ["Shadowing, Chính tả & Nói 4/3/2"]
+      security:
+        - SessionCookie: []
+      responses:
+        "200":
+          description: Thành công
+        "400":
+          description: Dữ liệu đầu vào không hợp lệ (ZodError / lỗi nghiệp vụ)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Chưa đăng nhập hoặc phiên hết hạn
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/speaking/stats:
+    get:
+      operationId: API-83_get_api_speaking_stats
+      summary: "API-83 — Thống kê tiến độ luyện nói lại (Học viên đã đăng nhập)"
+      tags: ["Shadowing, Chính tả & Nói 4/3/2"]
+      security:
+        - SessionCookie: []
+      responses:
+        "200":
+          description: Thành công
+        "400":
+          description: Dữ liệu đầu vào không hợp lệ (ZodError / lỗi nghiệp vụ)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Chưa đăng nhập hoặc phiên hết hạn
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/speaking/attempts:
+    post:
+      operationId: API-84_post_api_speaking_attempts
+      summary: "API-84 — Ghi nhận một lượt đặt câu nói và cộng XP (tối đa 1 lần/mục/ngày) (Học viên đã đăng nhập)"
+      tags: ["Shadowing, Chính tả & Nói 4/3/2"]
+      security:
+        - SessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        "200":
+          description: Thành công
+        "400":
+          description: Dữ liệu đầu vào không hợp lệ (ZodError / lỗi nghiệp vụ)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Chưa đăng nhập hoặc phiên hết hạn
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/fluency/topics:
+    get:
+      operationId: API-85_get_api_fluency_topics
+      summary: "API-85 — Lấy danh sách 12 đề IELTS Speaking Part 2 cho kỹ thuật Nói 4/3/2 (Học viên đã đăng nhập)"
+      tags: ["Shadowing, Chính tả & Nói 4/3/2"]
+      security:
+        - SessionCookie: []
+      responses:
+        "200":
+          description: Thành công
+        "400":
+          description: Dữ liệu đầu vào không hợp lệ (ZodError / lỗi nghiệp vụ)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Chưa đăng nhập hoặc phiên hết hạn
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/fluency/sessions:
+    get:
+      operationId: API-86_get_api_fluency_sessions
+      summary: "API-86 — Lấy lịch sử các phiên luyện nói trôi chảy 4/3/2 (Học viên đã đăng nhập)"
+      tags: ["Shadowing, Chính tả & Nói 4/3/2"]
+      security:
+        - SessionCookie: []
+      responses:
+        "200":
+          description: Thành công
+        "400":
+          description: Dữ liệu đầu vào không hợp lệ (ZodError / lỗi nghiệp vụ)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Chưa đăng nhập hoặc phiên hết hạn
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+    post:
+      operationId: API-87_post_api_fluency_sessions
+      summary: "API-87 — Tạo mới một phiên luyện nói 4/3/2 (chế độ 4/3/2 hoặc 2/1,5/1 phút) (Học viên đã đăng nhập)"
+      tags: ["Shadowing, Chính tả & Nói 4/3/2"]
+      security:
+        - SessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        "201":
+          description: Thành công
+        "400":
+          description: Dữ liệu đầu vào không hợp lệ (ZodError / lỗi nghiệp vụ)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Chưa đăng nhập hoặc phiên hết hạn
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/fluency/sessions/{id}/rounds:
+    post:
+      operationId: API-88_post_api_fluency_sessions_id_rounds
+      summary: "API-88 — Lưu kết quả 1 vòng nói (transcript, WPM, số từ đệm) và cộng +5 XP (Học viên đã đăng nhập)"
+      tags: ["Shadowing, Chính tả & Nói 4/3/2"]
+      security:
+        - SessionCookie: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        "200":
+          description: Thành công
+        "400":
+          description: Dữ liệu đầu vào không hợp lệ (ZodError / lỗi nghiệp vụ)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Chưa đăng nhập hoặc phiên hết hạn
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/fluency/sessions/{id}:
+    delete:
+      operationId: API-89_delete_api_fluency_sessions_id
+      summary: "API-89 — Xóa phiên nói 4/3/2 và dọn sạch tệp ghi âm trên đĩa (Học viên đã đăng nhập)"
+      tags: ["Shadowing, Chính tả & Nói 4/3/2"]
+      security:
+        - SessionCookie: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "204":
+          description: Thành công
+        "400":
+          description: Dữ liệu đầu vào không hợp lệ (ZodError / lỗi nghiệp vụ)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Chưa đăng nhập hoặc phiên hết hạn
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/fluency/rounds/{id}/audio:
+    put:
+      operationId: API-90_put_api_fluency_rounds_id_audio
+      summary: "API-90 — Tải lên tệp ghi âm thô audio/* (tối đa 15 MB) cho 1 vòng nói (Học viên đã đăng nhập)"
+      tags: ["Shadowing, Chính tả & Nói 4/3/2"]
+      security:
+        - SessionCookie: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          audio/webm:
+            schema:
+              type: string
+              format: binary
+      responses:
+        "200":
+          description: Thành công
+        "400":
+          description: Dữ liệu đầu vào không hợp lệ (ZodError / lỗi nghiệp vụ)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Chưa đăng nhập hoặc phiên hết hạn
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+    get:
+      operationId: API-91_get_api_fluency_rounds_id_audio
+      summary: "API-91 — Phát lại tệp ghi âm của chính học viên (kiểm tra quyền sở hữu session) (Học viên đã đăng nhập)"
+      tags: ["Shadowing, Chính tả & Nói 4/3/2"]
+      security:
+        - SessionCookie: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Thành công
+        "400":
+          description: Dữ liệu đầu vào không hợp lệ (ZodError / lỗi nghiệp vụ)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Chưa đăng nhập hoặc phiên hết hạn
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/push/public-key:
+    get:
+      operationId: API-92_get_api_push_public_key
+      summary: "API-92 — Lấy khóa công khai VAPID để trình duyệt đăng ký Push Subscription (Học viên đã đăng nhập)"
+      tags: ["Thông báo đẩy Web Push (PWA)"]
+      security:
+        - SessionCookie: []
+      responses:
+        "200":
+          description: Thành công
+        "400":
+          description: Dữ liệu đầu vào không hợp lệ (ZodError / lỗi nghiệp vụ)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Chưa đăng nhập hoặc phiên hết hạn
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/push/subscribe:
+    post:
+      operationId: API-93_post_api_push_subscribe
+      summary: "API-93 — Đăng ký thiết bị nhận thông báo đẩy (có lọc SSRF BlockList, tối đa 10 thiết bị) (Học viên đã đăng nhập)"
+      tags: ["Thông báo đẩy Web Push (PWA)"]
+      security:
+        - SessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        "200":
+          description: Thành công
+        "400":
+          description: Dữ liệu đầu vào không hợp lệ (ZodError / lỗi nghiệp vụ)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Chưa đăng nhập hoặc phiên hết hạn
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/push/unsubscribe:
+    post:
+      operationId: API-94_post_api_push_unsubscribe
+      summary: "API-94 — Hủy đăng ký thiết bị nhận thông báo đẩy (Học viên đã đăng nhập)"
+      tags: ["Thông báo đẩy Web Push (PWA)"]
+      security:
+        - SessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        "200":
+          description: Thành công
+        "400":
+          description: Dữ liệu đầu vào không hợp lệ (ZodError / lỗi nghiệp vụ)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Chưa đăng nhập hoặc phiên hết hạn
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/push/test:
+    post:
+      operationId: API-95_post_api_push_test
+      summary: "API-95 — Gửi một thông báo đẩy thử nghiệm tới thiết bị của học viên (Học viên đã đăng nhập)"
+      tags: ["Thông báo đẩy Web Push (PWA)"]
+      security:
+        - SessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        "200":
+          description: Thành công
+        "400":
+          description: Dữ liệu đầu vào không hợp lệ (ZodError / lỗi nghiệp vụ)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Chưa đăng nhập hoặc phiên hết hạn
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"

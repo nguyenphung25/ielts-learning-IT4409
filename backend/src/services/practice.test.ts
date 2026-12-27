@@ -1,14 +1,17 @@
 import assert from 'node:assert/strict';
-import { test } from 'node:test';
+import { after, test } from 'node:test';
 
 process.env.DB_PATH = ':memory:';
 
 const { migrate } = await import('../db/migrate.ts');
-const { run } = await import('../db/index.ts');
+const { closeDb, get, run } = await import('../db/index.ts');
 const { buildQuestions, loadItems, makeCloze, shuffle } = await import('./practice.ts');
 const { HttpError } = await import('../lib/errors.ts');
 
-migrate();
+await migrate();
+after(async () => {
+  await closeDb();
+});
 
 const items = ['apple', 'banana', 'cherry', 'durian', 'elder'].map((word, index) => ({
   wordId: index + 1,
@@ -50,28 +53,28 @@ test('nghe và gõ không cần bốn đáp án nhiễu', () => {
   assert.equal(question.answer, 'apple');
 });
 
-test('lấy từ trong sổ luôn giới hạn theo user_id', () => {
-  const userId = Number(run(
-    'INSERT INTO users (email, name, password_hash) VALUES (?, ?, ?)',
+test('lấy từ trong sổ luôn giới hạn theo user_id', async () => {
+  const userId = (await get<{ id: number }>(
+    'INSERT INTO users (email, name, password_hash) VALUES (?, ?, ?) RETURNING id',
     `${crypto.randomUUID()}@test.local`,
     'Practice',
     'x',
-  ).lastInsertRowid);
-  const otherId = Number(run(
-    'INSERT INTO users (email, name, password_hash) VALUES (?, ?, ?)',
+  ))!.id;
+  const otherId = (await get<{ id: number }>(
+    'INSERT INTO users (email, name, password_hash) VALUES (?, ?, ?) RETURNING id',
     `${crypto.randomUUID()}@test.local`,
     'Other',
     'x',
-  ).lastInsertRowid);
-  run('INSERT INTO words (user_id, word, meaning_vi) VALUES (?, ?, ?)', userId, 'apple', 'quả táo');
-  run('INSERT INTO words (user_id, word, meaning_vi) VALUES (?, ?, ?)', otherId, 'pear', 'quả lê');
+  ))!.id;
+  await run('INSERT INTO words (user_id, word, meaning_vi) VALUES (?, ?, ?)', userId, 'apple', 'quả táo');
+  await run('INSERT INTO words (user_id, word, meaning_vi) VALUES (?, ?, ?)', otherId, 'pear', 'quả lê');
 
-  assert.deepEqual(loadItems(userId, 'notebook').map((item) => item.word), ['apple']);
+  assert.deepEqual((await loadItems(userId, 'notebook')).map((item) => item.word), ['apple']);
 });
 
-test('sổ trống và nguồn chủ đề chưa được ghép trả lỗi rõ ràng', () => {
+test('sổ trống và nguồn chủ đề chưa được ghép trả lỗi rõ ràng', async () => {
   assert.throws(() => buildQuestions([], 'listen', 1), /Chưa có từ vựng/);
-  assert.throws(() => loadItems(1, 'topic', 'khong-co'), (error) =>
+  await assert.rejects(() => loadItems(1, 'topic', 'khong-co'), (error) =>
     error instanceof HttpError && [404, 503].includes(error.status));
 });
 
@@ -103,24 +106,24 @@ test('ghép cặp: số cặp nằm trong khoảng 4–8 và không trùng nghĩ
   assert.throws(() => buildQuestions(duplicated, 'match'), /4 cặp/);
 });
 
-test('bộ lọc sổ từ theo từ hay quên và từ mới', () => {
-  const userId = Number(run(
-    'INSERT INTO users (email, name, password_hash) VALUES (?, ?, ?)',
+test('bộ lọc sổ từ theo từ hay quên và từ mới', async () => {
+  const userId = (await get<{ id: number }>(
+    'INSERT INTO users (email, name, password_hash) VALUES (?, ?, ?) RETURNING id',
     `${crypto.randomUUID()}@test.local`,
     'Filter',
     'x',
-  ).lastInsertRowid);
+  ))!.id;
   const insert = 'INSERT INTO words (user_id, word, meaning_vi, state, lapses) VALUES (?, ?, ?, ?, ?)';
-  run(insert, userId, 'fresh', 'mới', 0, 0);
-  run(insert, userId, 'hard', 'khó', 2, 3);
-  run(insert, userId, 'learning', 'đang học', 2, 0);
-  const words = (filter?: 'all' | 'learning' | 'hard' | 'new') =>
-    loadItems(userId, 'notebook', undefined, filter).map((item) => item.word).sort();
+  await run(insert, userId, 'fresh', 'mới', 0, 0);
+  await run(insert, userId, 'hard', 'khó', 2, 3);
+  await run(insert, userId, 'learning', 'đang học', 2, 0);
+  const words = async (filter?: 'all' | 'learning' | 'hard' | 'new') =>
+    (await loadItems(userId, 'notebook', undefined, filter)).map((item) => item.word).sort();
 
-  assert.deepEqual(words('new'), ['fresh']);
-  assert.deepEqual(words('hard'), ['hard']);
-  assert.deepEqual(words('learning'), ['hard', 'learning']);
-  assert.deepEqual(words(), ['fresh', 'hard', 'learning']);
+  assert.deepEqual(await words('new'), ['fresh']);
+  assert.deepEqual(await words('hard'), ['hard']);
+  assert.deepEqual(await words('learning'), ['hard', 'learning']);
+  assert.deepEqual(await words(), ['fresh', 'hard', 'learning']);
 });
 
 const family = ['decide', 'happy', 'quick', 'begin', 'house', 'choose'].map((word, index) => ({

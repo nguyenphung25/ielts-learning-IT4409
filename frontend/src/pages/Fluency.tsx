@@ -24,7 +24,7 @@ const MODES: { value: FluencyMode; label: string }[] = [
 
 const clock = (sec: number) => `${Math.floor(sec / 60)}:${String(Math.floor(sec % 60)).padStart(2, '0')}`;
 const signed = (n: number) => `${n > 0 ? '+' : ''}${n}`;
-// SQLite trả giờ UTC không kèm múi giờ
+// CSDL trả chuỗi giờ UTC dạng YYYY-MM-DD HH:MM:SS không kèm múi giờ
 const formatDate = (value: string) => new Date(`${value.replace(' ', 'T')}Z`).toLocaleString('vi-VN');
 
 export default function Fluency() {

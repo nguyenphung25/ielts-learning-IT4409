@@ -3,7 +3,7 @@ import { z } from 'zod';
 
 interface SpeakingDependencies {
   uid(res: Response): number;
-  addXp(userId: number, xp: number, activity: 'shadow' | 'dictation'): void;
+  addXp(userId: number, xp: number, activity: 'shadow' | 'dictation'): void | Promise<void>;
   XP: { shadowSentence: number; dictationCorrect: number };
 }
 
@@ -18,14 +18,14 @@ export function createSpeakingRouter({ uid, addXp, XP }: SpeakingDependencies) {
   const router = Router();
 
   function submit(activity: 'shadow' | 'dictation', reward: (score: number) => number) {
-    return (req: Request, res: Response) => {
+    return async (req: Request, res: Response) => {
       const payload = result.safeParse(req.body);
       if (!payload.success) {
         res.status(400).json({ error: 'Kết quả luyện tập không hợp lệ' });
         return;
       }
       const xp = reward(payload.data.score);
-      addXp(uid(res), xp, activity);
+      await addXp(uid(res), xp, activity);
       res.json({ xp });
     };
   }

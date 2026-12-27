@@ -9,49 +9,49 @@ import { publicTranslateConfig, translatePatchSchema, updateTranslateConfig } fr
 export const adminRouter = Router();
 adminRouter.use(requireAdmin);
 
-adminRouter.get('/users', (_req, res) => {
-  const hasWords = get("SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = 'words'");
+adminRouter.get('/users', async (_req, res) => {
+  const hasWords = Boolean((await get<{ exists: boolean }>("SELECT to_regclass('public.words') IS NOT NULL AS exists"))?.exists);
   const count = hasWords ? '(SELECT COUNT(*) FROM words w WHERE w.user_id = u.id)' : '0';
-  res.json(all(`SELECT u.id, u.email, u.name, u.role, u.created_at, ${count} AS word_count
+  res.json(await all(`SELECT u.id, u.email, u.name, u.role, u.created_at, ${count} AS word_count
                 FROM users u ORDER BY u.id`));
 });
 
-adminRouter.patch('/users/:id', (req, res) => {
+adminRouter.patch('/users/:id', async (req, res) => {
   const id = z.coerce.number().int().positive().parse(req.params.id);
   const { role } = z.object({ role: z.enum(['admin', 'user']) }).parse(req.body);
   if (id === uid(res)) throw new HttpError(400, 'Không thể tự đổi quyền của mình');
   if (role === 'user') {
-    const admins = get<{ n: number }>("SELECT COUNT(*) AS n FROM users WHERE role = 'admin'")!.n;
-    const target = get<{ role: string }>('SELECT role FROM users WHERE id = ?', id);
+    const admins = (await get<{ n: number }>("SELECT COUNT(*) AS n FROM users WHERE role = 'admin'"))!.n;
+    const target = await get<{ role: string }>('SELECT role FROM users WHERE id = ?', id);
     if (target?.role === 'admin' && admins <= 1) throw new HttpError(400, 'Cần giữ ít nhất một quản trị viên');
   }
-  const result = run('UPDATE users SET role = ? WHERE id = ?', role, id);
+  const result = await run('UPDATE users SET role = ? WHERE id = ?', role, id);
   if (!result.changes) throw new HttpError(404, 'Không tìm thấy tài khoản');
   res.json({ ok: true });
 });
 
-const serverSettings = () => {
-  const row = get<{ value: string }>("SELECT value FROM settings WHERE key = 'allow_registration'");
-  return { allowRegistration: row?.value === 'true', ...publicTranslateConfig() };
+const serverSettings = async () => {
+  const row = await get<{ value: string }>("SELECT value FROM settings WHERE key = 'allow_registration'");
+  return { allowRegistration: row?.value === 'true', ...(await publicTranslateConfig()) };
 };
 
-adminRouter.get('/settings', (_req, res) => {
-  res.json(serverSettings());
+adminRouter.get('/settings', async (_req, res) => {
+  res.json(await serverSettings());
 });
 
 const settingsPatch = translatePatchSchema
   .extend({ allowRegistration: z.boolean().optional() })
   .refine((patch) => Object.keys(patch).length > 0, 'Không có cài đặt nào để lưu');
 
-adminRouter.put('/settings', (req, res) => {
+adminRouter.put('/settings', async (req, res) => {
   const { allowRegistration, ...translation } = settingsPatch.parse(req.body);
   if (allowRegistration !== undefined) {
-    run("UPDATE settings SET value = ? WHERE key = 'allow_registration'", String(allowRegistration));
+    await run("UPDATE settings SET value = ? WHERE key = 'allow_registration'", String(allowRegistration));
   }
-  if (Object.keys(translation).length) updateTranslateConfig(translation);
-  res.json(serverSettings());
+  if (Object.keys(translation).length) await updateTranslateConfig(translation);
+  res.json(await serverSettings());
 });
 
-adminRouter.get('/tense-reports', (_req, res) => {
-  res.json(listReports());
+adminRouter.get('/tense-reports', async (_req, res) => {
+  res.json(await listReports());
 });

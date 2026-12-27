@@ -37,11 +37,11 @@ WITH history AS (
     ) AS previous_review
   FROM review_logs AS r
   JOIN words AS w ON w.id = r.word_id
-  WHERE r.user_id = ?
+  WHERE r.user_id = $1
     AND r.word_id = (
       SELECT word_id
       FROM review_logs
-      WHERE user_id = ?
+      WHERE user_id = $1
       GROUP BY word_id
       HAVING COUNT(*) >= 5
       ORDER BY MAX(reviewed_at) DESC
@@ -52,18 +52,18 @@ SELECT
   word,
   rating,
   reviewed_at,
-  ROUND((julianday(reviewed_at) - julianday(previous_review)), 2) AS days_since_previous,
+  ROUND((EXTRACT(EPOCH FROM (reviewed_at::timestamptz - previous_review::timestamptz)) / 86400)::numeric, 2) AS days_since_previous,
   scheduled_days,
-  ROUND(stability, 2) AS stability,
-  ROUND(difficulty, 2) AS difficulty
+  ROUND(stability::numeric, 2) AS stability,
+  ROUND(difficulty::numeric, 2) AS difficulty
 FROM history
 WHERE review_rank <= 5
 ORDER BY reviewed_at;
 ```
 
-Chạy truy vấn trên SQLite có dữ liệu ôn tập để lấy ví dụ thật cho buổi bảo vệ. Dòng đầu tiên của một từ có `days_since_previous` là `NULL`; chọn từ có ít nhất năm log để bảng minh họa đủ lịch sử. Không dùng lịch FSRS minh họa giả làm dữ liệu thực nghiệm.
+Chạy truy vấn trên PostgreSQL có dữ liệu ôn tập để lấy ví dụ thật cho buổi bảo vệ. Dòng đầu tiên của một từ có `days_since_previous` là `NULL`; chọn từ có ít nhất năm log để bảng minh họa đủ lịch sử. Không dùng lịch FSRS minh họa giả làm dữ liệu thực nghiệm.
 
-Ví dụ kiểm chứng service `grade()` dưới đây dùng một từ thử trên SQLite in-memory, lần lượt chấm Nhớ, Nhớ, Nhớ, Quên, Nhớ. Đây là dữ liệu kiểm thử, không phải lịch sử của người dùng thật; khi bảo vệ có thể thay bằng kết quả truy vấn trên DB của nhóm.
+Ví dụ kiểm chứng service `grade()` dưới đây dùng một từ thử trên PostgreSQL nhúng (PGlite in-memory), lần lượt chấm Nhớ, Nhớ, Nhớ, Quên, Nhớ. Đây là dữ liệu kiểm thử, không phải lịch sử của người dùng thật; khi bảo vệ có thể thay bằng kết quả truy vấn trên DB của nhóm.
 
 | Lần | Đánh giá | Thời gian từ lần trước | `state_before` | `scheduled_days` | Stability | Difficulty |
 |---:|---|---:|---:|---:|---:|---:|

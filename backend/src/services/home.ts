@@ -3,7 +3,12 @@ import { addDays, localDay } from '../lib/time.ts';
 import { optionalModule } from '../modules.ts';
 import { getUserSettings } from './settings.ts';
 
-const review = await optionalModule<{ countDue(userId: number): number }>('services/review');
+const review = await optionalModule<{ countDue(userId: number): Promise<number> }>('services/review');
+
+async function tableExists(table: string): Promise<boolean> {
+  const row = await get<{ exists: boolean }>('SELECT to_regclass(?) IS NOT NULL AS exists', `public.${table}`);
+  return Boolean(row?.exists);
+}
 
 /** Cấp độ: lên cấp n+1 cần tổng 50·n·(n+1) XP (100, 300, 600, …) */
 export function levelOf(totalXp: number) {
@@ -25,50 +30,51 @@ export function streakOf(days: Set<string>, today = localDay()) {
   return n;
 }
 
-function todayStatsOf(userId: number, today: string) {
-  const row = get<{
+async function todayStatsOf(userId: number, today: string) {
+  const row = await get<{
     reviews: number; newWords: number; practice: number;
     watchSeconds: number; shadow: number; dictation: number;
   }>(
-    `SELECT reviews, new_words AS newWords, practice, watch_seconds AS watchSeconds, shadow, dictation
+    `SELECT reviews, new_words AS "newWords", practice, watch_seconds AS "watchSeconds", shadow, dictation
      FROM activity WHERE user_id = ? AND day = ?`,
     userId, today,
   );
   return { reviews: 0, newWords: 0, practice: 0, watchSeconds: 0, shadow: 0, dictation: 0, ...row };
 }
 
-function vocabStatsOf(userId: number) {
+async function vocabStatsOf(userId: number) {
   const empty = { total: 0, known: 0, learning: 0, fresh: 0 };
   // Bảng words thuộc mô-đun tuỳ chọn nên có thể chưa được tạo
-  if (!get("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'words'")) return empty;
-  const row = get<typeof empty>(
+  if (!(await tableExists('words'))) return empty;
+  const row = await get<typeof empty>(
     `SELECT COUNT(*) AS total,
-       COALESCE(SUM(known = 1), 0) AS known,
-       COALESCE(SUM(known = 0 AND state > 0), 0) AS learning,
-       COALESCE(SUM(known = 0 AND state = 0), 0) AS fresh
+       COUNT(*) FILTER (WHERE known = 1) AS known,
+       COUNT(*) FILTER (WHERE known = 0 AND state > 0) AS learning,
+       COUNT(*) FILTER (WHERE known = 0 AND state = 0) AS fresh
      FROM words WHERE user_id = ?`,
     userId,
   );
   return { ...empty, ...row };
 }
 
-function countTableToday(table: string, userId: number, today: string): number {
-  if (!get("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?", table)) return 0;
-  // created_at lưu theo UTC (datetime('now')), cần cộng +7h để khớp ngày localDay() Việt Nam
-  return get<{ n: number }>(
-    `SELECT COUNT(*) AS n FROM ${table} WHERE user_id = ? AND date(created_at, '+7 hours') = ?`,
+async function countTableToday(table: string, userId: number, today: string): Promise<number> {
+  if (!(await tableExists(table))) return 0;
+  // created_at lưu theo UTC, cần chuyển sang giờ Việt Nam để khớp ngày localDay()
+  return (await get<{ n: number }>(
+    `SELECT COUNT(*) AS n FROM ${table}
+     WHERE user_id = ? AND to_char((created_at::timestamp AT TIME ZONE 'UTC') AT TIME ZONE 'Asia/Ho_Chi_Minh', 'YYYY-MM-DD') = ?`,
     userId, today,
-  )?.n ?? 0;
+  ))?.n ?? 0;
 }
 
 const ARCHAIC_EXAMPLE = /\b(deities|vestments|thou|thy|thee|hath|doth|wherefore|thereof)\b/i;
 
-function wordOfTheDayOf(today: string) {
-  if (!get("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'topic_words'")) return null;
-  const rows = all<{
+async function wordOfTheDayOf(today: string) {
+  if (!(await tableExists('topic_words'))) return null;
+  const rows = await all<{
     word: string; ipa: string; pos: string; meaningVi: string; example: string; exampleVi: string;
   }>(
-    `SELECT word, ipa, pos, meaning_vi AS meaningVi, example, example_vi AS exampleVi
+    `SELECT word, ipa, pos, meaning_vi AS "meaningVi", example, example_vi AS "exampleVi"
      FROM topic_words ORDER BY id`,
   );
   if (!rows.length) return null;
@@ -85,26 +91,26 @@ function wordOfTheDayOf(today: string) {
   return pool[hash % pool.length] ?? null;
 }
 
-export function homeSummary(userId: number) {
+export async function homeSummary(userId: number) {
   const today = localDay();
-  const rows = all<{ day: string; xp: number }>(
+  const rows = await all<{ day: string; xp: number }>(
     'SELECT day, xp FROM activity WHERE user_id = ? AND xp > 0 AND day <= ?',
     userId, today,
   );
-  const total = get<{ t: number }>('SELECT COALESCE(SUM(xp), 0) AS t FROM activity WHERE user_id = ?', userId)!.t;
+  const total = (await get<{ t: number }>('SELECT COALESCE(SUM(xp), 0) AS t FROM activity WHERE user_id = ?', userId))!.t;
   const byDay = new Map(rows.map((r) => [r.day, r.xp]));
   const studiedDays = new Set(byDay.keys());
   const last14 = Array.from({ length: 14 }, (_, i) => {
     const day = addDays(today, i - 13);
     return { day, xp: byDay.get(day) ?? 0 };
   });
-  const dueCount = review?.countDue(userId) ?? 0;
-  const todayStats = todayStatsOf(userId, today);
-  const vocabStats = vocabStatsOf(userId);
+  const dueCount = (await review?.countDue(userId)) ?? 0;
+  const todayStats = await todayStatsOf(userId, today);
+  const vocabStats = await vocabStatsOf(userId);
   const streak = streakOf(studiedDays, today);
   const bestStreak = bestStreakOf(studiedDays);
-  const speakToday = countTableToday('speaking_attempts', userId, today);
-  const fluencyToday = countTableToday('fluency_sessions', userId, today);
+  const speakToday = await countTableToday('speaking_attempts', userId, today);
+  const fluencyToday = await countTableToday('fluency_sessions', userId, today);
 
   const plan: { id: 'review' | 'video' | 'practice'; done: boolean }[] = [
     { id: 'review', done: todayStats.reviews >= 5 || (dueCount === 0 && todayStats.reviews > 0) },
@@ -170,11 +176,11 @@ export function homeSummary(userId: number) {
     },
   ];
 
-  const allTotals = get<{ reviews: number; shadow: number; dictation: number }>(
+  const allTotals = (await get<{ reviews: number; shadow: number; dictation: number }>(
     `SELECT COALESCE(SUM(reviews), 0) AS reviews, COALESCE(SUM(shadow), 0) AS shadow, COALESCE(SUM(dictation), 0) AS dictation
      FROM activity WHERE user_id = ?`,
     userId,
-  ) ?? { reviews: 0, shadow: 0, dictation: 0 };
+  )) ?? { reviews: 0, shadow: 0, dictation: 0 };
   const unlockedMilestones = [
     vocabStats.total >= 1,
     vocabStats.total >= 50,
@@ -195,10 +201,10 @@ export function homeSummary(userId: number) {
     last14,
     todayStats,
     vocabStats,
-    dailyGoal: getUserSettings(userId).dailyGoal,
+    dailyGoal: (await getUserSettings(userId)).dailyGoal,
     plan,
     todaySteps,
-    wordOfTheDay: wordOfTheDayOf(today),
+    wordOfTheDay: await wordOfTheDayOf(today),
     milestonesSummary: { unlocked: unlockedMilestones, total: 6 },
   };
 }
@@ -220,26 +226,26 @@ interface DayRow {
   watchSeconds: number; shadow: number; dictation: number;
 }
 
-function vocabBreakdownOf(userId: number) {
+async function vocabBreakdownOf(userId: number) {
   const empty = { total: 0, fresh: 0, learning: 0, reviewing: 0, known: 0 };
-  if (!get("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'words'")) return empty;
+  if (!(await tableExists('words'))) return empty;
   // state theo FSRS: 0 mới, 1 đang học, 2 ôn tập, 3 học lại
-  const row = get<typeof empty>(
+  const row = await get<typeof empty>(
     `SELECT COUNT(*) AS total,
-       COALESCE(SUM(known = 0 AND state = 0), 0) AS fresh,
-       COALESCE(SUM(known = 0 AND state IN (1, 3)), 0) AS learning,
-       COALESCE(SUM(known = 0 AND state = 2), 0) AS reviewing,
-       COALESCE(SUM(known = 1), 0) AS known
+       COUNT(*) FILTER (WHERE known = 0 AND state = 0) AS fresh,
+       COUNT(*) FILTER (WHERE known = 0 AND state IN (1, 3)) AS learning,
+       COUNT(*) FILTER (WHERE known = 0 AND state = 2) AS reviewing,
+       COUNT(*) FILTER (WHERE known = 1) AS known
      FROM words WHERE user_id = ?`,
     userId,
   );
   return { ...empty, ...row };
 }
 
-export function progressSummary(userId: number) {
+export async function progressSummary(userId: number) {
   const today = localDay();
-  const rows = all<DayRow>(
-    `SELECT day, xp, reviews, new_words AS newWords, practice, watch_seconds AS watchSeconds, shadow, dictation
+  const rows = await all<DayRow>(
+    `SELECT day, xp, reviews, new_words AS "newWords", practice, watch_seconds AS "watchSeconds", shadow, dictation
      FROM activity WHERE user_id = ? AND day <= ?`,
     userId, today,
   );
@@ -258,12 +264,12 @@ export function progressSummary(userId: number) {
     shadow: sum('shadow'),
     dictation: sum('dictation'),
   };
-  const vocab = vocabBreakdownOf(userId);
+  const vocab = await vocabBreakdownOf(userId);
   const milestone = (id: string, emoji: string, title: string, desc: string, value: number, target: number) =>
     ({ id, emoji, title, desc, unlocked: value >= target, progress: Math.min(value, target), target });
 
   return {
-    dailyGoal: getUserSettings(userId).dailyGoal,
+    dailyGoal: (await getUserSettings(userId)).dailyGoal,
     ...levelOf(xpTotal),
     xpTotal,
     streak: streakOf(studied, today),

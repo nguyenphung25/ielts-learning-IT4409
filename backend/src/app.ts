@@ -24,8 +24,8 @@ const handleError: ErrorRequestHandler = (err, _req, res, next) => {
   res.status(500).json({ error: 'Lỗi máy chủ' });
 };
 
-export function createApp() {
-  migrate();
+export async function createApp() {
+  await migrate();
   const app = express();
   app.disable('x-powered-by');
   app.set('trust proxy', 'loopback, uniquelocal');

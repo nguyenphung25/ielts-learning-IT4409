@@ -18,14 +18,14 @@ export const XP = {
 const counters = ['reviews', 'new_words', 'practice', 'watch_seconds', 'shadow', 'dictation'] as const;
 type Field = typeof counters[number];
 
-export function addXp(userId: number, amount: number, field?: Field, count = 1, now = new Date()) {
+export async function addXp(userId: number, amount: number, field?: Field, count = 1, now = new Date()): Promise<void> {
   if (field !== undefined && !counters.includes(field)) throw new Error('Bộ đếm không hợp lệ');
   const day = localDay(now);
   const column = field ? ', ' + field : '';
-  const update = field ? `, ${field} = ${field} + excluded.${field}` : '';
-  run(
+  const update = field ? `, ${field} = activity.${field} + EXCLUDED.${field}` : '';
+  await run(
     `INSERT INTO activity (user_id, day, xp${column}) VALUES (?, ?, ?${field ? ', ?' : ''})
-     ON CONFLICT (user_id, day) DO UPDATE SET xp = xp + excluded.xp${update}`,
+     ON CONFLICT (user_id, day) DO UPDATE SET xp = activity.xp + EXCLUDED.xp${update}`,
     userId, day, amount, ...(field ? [count] : []),
   );
 }

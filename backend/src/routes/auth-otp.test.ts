@@ -6,17 +6,17 @@ process.env.DB_PATH = ':memory:';
 process.env.REQUIRE_EMAIL_VERIFICATION = 'true';
 
 const { createApp } = await import('../app.ts');
-const { run } = await import('../db/index.ts');
-const server = createApp().listen(0, '127.0.0.1');
+const { closeDb, run } = await import('../db/index.ts');
+const server = (await createApp()).listen(0, '127.0.0.1');
 await once(server, 'listening');
-after(() => { server.close(); });
+after(async () => {
+  server.close();
+  await closeDb();
+});
 
-beforeEach(() => {
-  run('DELETE FROM auth_otps');
-  run('DELETE FROM sessions');
-  run('DELETE FROM users');
-  run("DELETE FROM sqlite_sequence WHERE name = 'users'");
-  run("UPDATE settings SET value = 'true' WHERE key = 'allow_registration'");
+beforeEach(async () => {
+  await run('TRUNCATE TABLE users RESTART IDENTITY CASCADE');
+  await run("UPDATE settings SET value = 'true' WHERE key = 'allow_registration'");
 });
 
 const address = server.address();
@@ -108,9 +108,9 @@ test('quên mật khẩu: không lộ email lạ, đổi mật khẩu huỷ phi�
   assert.equal((await call('/auth/login', { email: 'nam@example.org', password: 'new-password-99' })).status, 200);
 
   // Kiểm tra mã hết hạn bị từ chối
-  run("UPDATE auth_otps SET created_at = datetime('now', '-5 minutes')");
+  await run("UPDATE auth_otps SET created_at = to_char((CURRENT_TIMESTAMP - INTERVAL '5 minutes') AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI:SS')");
   const forgot2 = await (await call('/auth/forgot-password', { email: 'nam@example.org' })).json();
-  run("UPDATE auth_otps SET expires_at = '2000-01-01T00:00:00.000Z'");
+  await run("UPDATE auth_otps SET expires_at = '2000-01-01T00:00:00.000Z'");
   const expired = await call('/auth/reset-password', {
     email: 'nam@example.org',
     code: forgot2.devCode,

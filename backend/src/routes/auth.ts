@@ -38,8 +38,8 @@ function noteLoginFailure(key: string) {
   }
 }
 
-authRouter.get('/status', (_req, res) => {
-  res.json(auth.authStatus());
+authRouter.get('/status', async (_req, res) => {
+  res.json(await auth.authStatus());
 });
 
 authRouter.post('/register', async (req, res) => {
@@ -55,15 +55,15 @@ authRouter.post('/register', async (req, res) => {
     });
     return;
   }
-  setSessionCookie(res, auth.createSession(out.user.id, remember), remember ? auth.SESSION_MAX_AGE : undefined);
+  setSessionCookie(res, await auth.createSession(out.user.id, remember), remember ? auth.SESSION_MAX_AGE : undefined);
   res.status(201).json({ user: out.user });
 });
 
-authRouter.post('/verify-email', (req, res) => {
+authRouter.post('/verify-email', async (req, res) => {
   const input = auth.verifyEmailSchema.parse(req.body);
   const remember = input.remember !== false;
-  const user = auth.verifyEmail(input);
-  setSessionCookie(res, auth.createSession(user.id, remember), remember ? auth.SESSION_MAX_AGE : undefined);
+  const user = await auth.verifyEmail(input);
+  setSessionCookie(res, await auth.createSession(user.id, remember), remember ? auth.SESSION_MAX_AGE : undefined);
   res.json({ user });
 });
 
@@ -94,12 +94,12 @@ authRouter.post('/login', async (req, res) => {
     throw err;
   }
   loginFails.delete(limitKey);
-  setSessionCookie(res, auth.createSession(user.id, remember), remember ? auth.SESSION_MAX_AGE : undefined);
+  setSessionCookie(res, await auth.createSession(user.id, remember), remember ? auth.SESSION_MAX_AGE : undefined);
   res.json({ user });
 });
 
-authRouter.post('/logout', (req, res) => {
-  auth.deleteSession(readCookie(req, 'sid'));
+authRouter.post('/logout', async (req, res) => {
+  await auth.deleteSession(readCookie(req, 'sid'));
   res.clearCookie('sid', { path: '/' });
   res.json({ ok: true });
 });
@@ -108,8 +108,8 @@ authRouter.get('/me', requireAuth, (_req, res) => {
   res.json({ user: res.locals.user });
 });
 
-authRouter.patch('/profile', requireAuth, (req, res) => {
-  res.json({ user: auth.updateProfile(uid(res), auth.profileSchema.parse(req.body)) });
+authRouter.patch('/profile', requireAuth, async (req, res) => {
+  res.json({ user: await auth.updateProfile(uid(res), auth.profileSchema.parse(req.body)) });
 });
 
 authRouter.post('/password', requireAuth, async (req, res) => {

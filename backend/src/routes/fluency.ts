@@ -25,30 +25,30 @@ fluencyRouter.get('/fluency/topics', (_req, res) => {
   res.json({ topics: fluency.listTopics() });
 });
 
-fluencyRouter.get('/fluency/sessions', (_req, res) => {
-  res.json({ sessions: fluency.listSessions(uid(res)) });
+fluencyRouter.get('/fluency/sessions', async (_req, res) => {
+  res.json({ sessions: await fluency.listSessions(uid(res)) });
 });
 
-fluencyRouter.post('/fluency/sessions', (req, res) => {
-  res.status(201).json({ session: fluency.createSession(uid(res), sessionInput.parse(req.body)) });
+fluencyRouter.post('/fluency/sessions', async (req, res) => {
+  res.status(201).json({ session: await fluency.createSession(uid(res), sessionInput.parse(req.body)) });
 });
 
-fluencyRouter.post('/fluency/sessions/:id/rounds', (req, res) => {
-  res.json(fluency.saveRound(uid(res), id.parse(req.params.id), roundInput.parse(req.body)));
+fluencyRouter.post('/fluency/sessions/:id/rounds', async (req, res) => {
+  res.json(await fluency.saveRound(uid(res), id.parse(req.params.id), roundInput.parse(req.body)));
 });
 
-fluencyRouter.delete('/fluency/sessions/:id', (req, res) => {
-  fluency.deleteSession(uid(res), id.parse(req.params.id));
+fluencyRouter.delete('/fluency/sessions/:id', async (req, res) => {
+  await fluency.deleteSession(uid(res), id.parse(req.params.id));
   res.status(204).end();
 });
 
-fluencyRouter.put('/fluency/rounds/:id/audio', express.raw({ type: 'audio/*', limit: '15mb' }), (req, res) => {
+fluencyRouter.put('/fluency/rounds/:id/audio', express.raw({ type: 'audio/*', limit: '15mb' }), async (req, res) => {
   if (!Buffer.isBuffer(req.body)) throw new HttpError(415, 'Định dạng ghi âm không được hỗ trợ');
-  fluency.saveAudio(uid(res), id.parse(req.params.id), req.headers['content-type'] ?? '', req.body);
+  await fluency.saveAudio(uid(res), id.parse(req.params.id), req.headers['content-type'] ?? '', req.body);
   res.status(204).end();
 });
 
-fluencyRouter.get('/fluency/rounds/:id/audio', (req, res) => {
-  const audio = fluency.findAudio(uid(res), id.parse(req.params.id));
-  res.type(audio.type).set({ 'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'private, no-cache' }).sendFile(audio.name, { root: audio.root });
+fluencyRouter.get('/fluency/rounds/:id/audio', async (req, res) => {
+  const audio = await fluency.findAudio(uid(res), id.parse(req.params.id));
+  res.type(audio.type).set({ 'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'private, no-cache' }).send(audio.data);
 });

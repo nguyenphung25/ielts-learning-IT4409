@@ -70,7 +70,7 @@ function normalize(entries: RawEntry[]): DictData {
 }
 
 async function fetchDict(word: string): Promise<DictData | null> {
-  const cached = get<{ data: string }>('SELECT data FROM dictionary_cache WHERE word = ?', word);
+  const cached = await get<{ data: string }>('SELECT data FROM dictionary_cache WHERE word = ?', word);
   if (cached) return JSON.parse(cached.data) as DictData | null;
 
   const res = await fetch(`https://api.dictionaryapi.dev/api/v2/entries/en/${encodeURIComponent(word)}`, {
@@ -78,13 +78,21 @@ async function fetchDict(word: string): Promise<DictData | null> {
   });
   if (res.status === 404) {
     // Cache cả trường hợp từ điển không có để tránh gọi lại mạng
-    run('INSERT OR REPLACE INTO dictionary_cache (word, data) VALUES (?, ?)', word, 'null');
+    await run(
+      'INSERT INTO dictionary_cache (word, data) VALUES (?, ?) ON CONFLICT (word) DO UPDATE SET data = excluded.data',
+      word,
+      'null',
+    );
     return null;
   }
   if (!res.ok) return null;
 
   const data = normalize((await res.json()) as RawEntry[]);
-  run('INSERT OR REPLACE INTO dictionary_cache (word, data) VALUES (?, ?)', word, JSON.stringify(data));
+  await run(
+    'INSERT INTO dictionary_cache (word, data) VALUES (?, ?) ON CONFLICT (word) DO UPDATE SET data = excluded.data',
+    word,
+    JSON.stringify(data),
+  );
   return data;
 }
 
@@ -121,7 +129,7 @@ async function fetchWiktionaryIpa(word: string): Promise<{ uk?: string; us?: str
   const key = word.toLowerCase().trim();
   if (!key || key.length > 60 || /\s/.test(key)) return null;
   const cacheKey = `wikt:${key}`;
-  const cached = get<{ data: string }>('SELECT data FROM dictionary_cache WHERE word = ?', cacheKey);
+  const cached = await get<{ data: string }>('SELECT data FROM dictionary_cache WHERE word = ?', cacheKey);
   if (cached) return JSON.parse(cached.data) as { uk?: string; us?: string } | null;
 
   try {
@@ -133,7 +141,11 @@ async function fetchWiktionaryIpa(word: string): Promise<{ uk?: string; us?: str
     if (!res.ok) return null;
     const json = (await res.json()) as { parse?: { wikitext?: string } };
     const parsed = json.parse?.wikitext ? parseWiktionaryIpa(json.parse.wikitext) : null;
-    run('INSERT OR REPLACE INTO dictionary_cache (word, data) VALUES (?, ?)', cacheKey, JSON.stringify(parsed));
+    await run(
+      'INSERT INTO dictionary_cache (word, data) VALUES (?, ?) ON CONFLICT (word) DO UPDATE SET data = excluded.data',
+      cacheKey,
+      JSON.stringify(parsed),
+    );
     return parsed;
   } catch {
     return null;
@@ -182,15 +194,16 @@ export async function lookupDict(word: string): Promise<{ lemma: string; data: D
   return { lemma: clean, data: null };
 }
 
-function curatedMeaningVi(word: string): string {
+async function curatedMeaningVi(word: string): Promise<string> {
   const key = word.toLowerCase().trim();
   const upgrade = UPGRADES.flatMap((u) => u.upgrades).find((item) => item.word.toLowerCase() === key);
   if (upgrade?.vi) return upgrade.vi;
-  if (!get("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'topic_words'")) return '';
-  return get<{ meaning_vi: string }>(
-    'SELECT meaning_vi FROM topic_words WHERE lower(word) = ? AND meaning_vi <> \'\' LIMIT 1',
+  const hasTopics = await get<{ exists: boolean }>("SELECT to_regclass('public.topic_words') IS NOT NULL AS exists");
+  if (!hasTopics?.exists) return '';
+  return (await get<{ meaning_vi: string }>(
+    "SELECT meaning_vi FROM topic_words WHERE lower(word) = ? AND meaning_vi <> '' LIMIT 1",
     key,
-  )?.meaning_vi ?? '';
+  ))?.meaning_vi ?? '';
 }
 
 /** Tra cứu song song từ điển, phiên âm UK/US (kèm Wiktionary), nghĩa IELTS/Google và bản dịch câu ngữ cảnh. */
@@ -203,7 +216,7 @@ export async function lookup(word: string, sentence?: string) {
     sentence ? translate(sentence) : Promise.resolve(''),
   ]);
 
-  const curated = !isPhrase ? (curatedMeaningVi(trimmed) || curatedMeaningVi(dict.lemma)) : '';
+  const curated = !isPhrase ? ((await curatedMeaningVi(trimmed)) || (await curatedMeaningVi(dict.lemma))) : '';
   const meaningVi = curated || rawMeaningVi;
   // Khi tra từ đơn không có ngữ cảnh, dịch 1–2 định nghĩa chính (ưu tiên nghĩa không thuần vật lý) để đủ nghĩa học thuật IELTS
   let definitionVi = '';

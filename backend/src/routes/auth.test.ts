@@ -4,14 +4,16 @@ import assert from 'node:assert/strict';
 
 process.env.DB_PATH = ':memory:';
 const { createApp } = await import('../app.ts');
-const { get, run } = await import('../db/index.ts');
-const server = createApp().listen(0, '127.0.0.1');
+const { closeDb, get, run } = await import('../db/index.ts');
+const server = (await createApp()).listen(0, '127.0.0.1');
 await once(server, 'listening');
-after(() => { server.close(); });
-beforeEach(() => {
-  run('DELETE FROM users');
-  run("DELETE FROM sqlite_sequence WHERE name = 'users'");
-  run("UPDATE settings SET value = 'true' WHERE key = 'allow_registration'");
+after(async () => {
+  server.close();
+  await closeDb();
+});
+beforeEach(async () => {
+  await run('TRUNCATE TABLE users RESTART IDENTITY CASCADE');
+  await run("UPDATE settings SET value = 'true' WHERE key = 'allow_registration'");
 });
 const address = server.address();
 assert.ok(address && typeof address !== 'string');
@@ -41,7 +43,7 @@ test('đăng ký, phiên HttpOnly, đăng xuất và đăng nhập lại', async
   assert.match(cookie, /SameSite=Lax/);
   const sid = cookie.split(';')[0];
   assert.match(sid, /^sid=.+/);
-  assert.notEqual(get<{ token_hash: string }>('SELECT token_hash FROM sessions')?.token_hash, sid.slice(4));
+  assert.notEqual((await get<{ token_hash: string }>('SELECT token_hash FROM sessions'))?.token_hash, sid.slice(4));
   const profile = { user: { id: 1, name: 'An', email: 'an@example.org', role: 'admin' } };
   assert.deepEqual(await res.json(), profile);
   assert.deepEqual(await (await request('/auth/me', sid)).json(), profile);
@@ -51,7 +53,7 @@ test('đăng ký, phiên HttpOnly, đăng xuất và đăng nhập lại', async
   assert.equal((await request('/auth/login', '', { ...account, password: 'sai' })).status, 401);
   const login = await request('/auth/login', '', account);
   assert.deepEqual(await login.json(), profile);
-  run("UPDATE sessions SET expires_at = '2000-01-01'");
+  await run("UPDATE sessions SET expires_at = '2000-01-01'");
   assert.equal((await request('/auth/me', login.headers.get('set-cookie')!.split(';')[0])).status, 401);
 });
 

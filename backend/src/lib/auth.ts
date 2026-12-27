@@ -20,11 +20,15 @@ export function setSessionCookie(res: Response, token: string, maxAge?: number) 
   });
 }
 
-export function requireAuth(req: Request, res: Response, next: NextFunction) {
-  const user = userFromToken(readCookie(req, 'sid'));
-  if (!user) return next(new HttpError(401, 'Bạn cần đăng nhập'));
-  res.locals.user = user;
-  next();
+export async function requireAuth(req: Request, res: Response, next: NextFunction) {
+  try {
+    const user = await userFromToken(readCookie(req, 'sid'));
+    if (!user) return next(new HttpError(401, 'Bạn cần đăng nhập'));
+    res.locals.user = user;
+    next();
+  } catch (err) {
+    next(err);
+  }
 }
 
 export function requireAdmin(_req: Request, res: Response, next: NextFunction) {

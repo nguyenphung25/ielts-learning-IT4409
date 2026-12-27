@@ -10,7 +10,7 @@ Phần Người 5 đã có bộ 400 mục từ chia đều thành 10 chủ đề
 
 _Người 1 xác nhận cấu hình triển khai và bổ sung kết quả CI sau khi có ứng dụng ghép nhóm._
 
-Kiến trúc dự kiến dùng React, Vite, Tailwind CSS và TanStack Query cho giao diện. Trình duyệt gửi yêu cầu tới Express qua `/api`, dùng Node.js 24 và SQLite. Các nguồn bên ngoài gồm YouTube, từ điển và dịch. Repo tổ chức theo nhánh tính năng, duyệt qua PR rồi merge vào `main`.
+Kiến trúc dự kiến dùng React, Vite, Tailwind CSS và TanStack Query cho giao diện. Trình duyệt gửi yêu cầu tới Express qua `/api`, dùng Node.js 24 và PostgreSQL (`pg` trên production, PGlite nhúng khi dev/test). Các nguồn bên ngoài gồm YouTube, từ điển và dịch. Repo tổ chức theo nhánh tính năng, duyệt qua PR rồi merge vào `main`.
 
 ## 3. Thiết kế cơ sở dữ liệu
 
@@ -18,7 +18,7 @@ _Người 3 bổ sung bảng sổ từ và các trường lưu ngữ cảnh._
 
 - Một bản ghi `topics` chứa nhiều bản ghi `topic_words`. Cặp `topic_id` và `word` là duy nhất.
 - Bảng `topic_seen` liên kết `users` và `topic_words`, lưu lựa chọn đã biết hoặc chưa biết của từng người.
-- Nạp bộ từ bằng `ON CONFLICT DO UPDATE` trong một giao dịch SQLite. ID ổn định qua các lần nạp lại, nên tiến độ gắn với từ cũ được giữ.
+- Nạp bộ từ bằng `ON CONFLICT DO UPDATE` trong một giao dịch PostgreSQL. ID ổn định qua các lần nạp lại, nên tiến độ gắn với từ cũ được giữ.
 - Thêm từ chủ đề gọi `saveWord` của sổ từ với `source: 'topic'`. Danh sách và chi tiết đọc trạng thái đã lưu của người đang đăng nhập.
 
 Nghĩa tiếng Việt và câu ví dụ được biên soạn cho IELTS Learn. Phiên âm Anh–Mỹ chuyển từ CMUdict và được bổ sung ở một số mục. Script `backend/scripts/build-topics.ts` có thể rút gọn 10 chủ đề từ tệp nguồn có `topics` và `lexicon` khi nhóm có tệp gốc. [CMUdict](https://github.com/cmusphinx/cmudict/blob/master/LICENSE) · [Thông báo giấy phép trong repo](../backend/data/topics-LICENSE.txt)
@@ -27,7 +27,7 @@ Nghĩa tiếng Việt và câu ví dụ được biên soạn cho IELTS Learn. P
 
 _Người 2 bổ sung ảnh trang xem hoàn chỉnh và kết quả thử video thật._
 
-Nhánh `feat/transcript` có tìm kiếm video có phụ đề, ưu tiên phụ đề tiếng Anh do người làm và dùng phụ đề tự động khi cần. Dữ liệu JSON3 được tách thành các câu có mốc bắt đầu và kết thúc rồi lưu vào SQLite. Trang xem dùng mốc này để phát đoạn tương ứng với câu đang luyện.
+Nhánh `feat/transcript` có tìm kiếm video có phụ đề, ưu tiên phụ đề tiếng Anh do người làm và dùng phụ đề tự động khi cần. Dữ liệu JSON3 được tách thành các câu có mốc bắt đầu và kết thúc rồi lưu vào PostgreSQL. Trang xem dùng mốc này để phát đoạn tương ứng với câu đang luyện.
 
 ## 5. Ôn tập FSRS và luyện tập
 
@@ -63,13 +63,13 @@ Người 2 import hai bảng từ `frontend/src/components/practice-video`. Mỗ
 
 ## 8. Kiểm thử
 
-Kiểm thử Node.js gồm bốn ca SQLite về nạp lại, lưu sổ, đánh dấu và hợp đồng từ vựng, cùng sáu ca so khớp câu. Chạy tại gốc repo với Node.js 24:
+Kiểm thử Node.js gồm bốn ca PostgreSQL (PGlite in-memory) về nạp lại, lưu sổ, đánh dấu và hợp đồng từ vựng, cùng sáu ca so khớp câu. Chạy tại gốc repo với Node.js 24:
 
 ```sh
 node --test backend/src/services/topics.test.ts frontend/src/lib/diff.test.ts
 ```
 
-Một bản dựng thử tại localhost đã dùng Express, SQLite trong bộ nhớ, React và Edge headless để kiểm tra API, lướt thẻ, thao tác bàn phím, vuốt, ô nhập chính tả, ngưỡng XP và bố cục rộng 390 px. Ca Shadowing dùng nhận dạng và đầu vào micro giả lập. Tích hợp với trang xem YouTube, tài khoản, Trang chủ và sổ từ thật cần được kiểm tra trên bản ghép của nhóm.
+Một bản dựng thử tại localhost đã dùng Express, PGlite (PostgreSQL trong bộ nhớ), React và Edge headless để kiểm tra API, lướt thẻ, thao tác bàn phím, vuốt, ô nhập chính tả, ngưỡng XP và bố cục rộng 390 px. Ca Shadowing dùng nhận dạng và đầu vào micro giả lập. Tích hợp với trang xem YouTube, tài khoản, Trang chủ và sổ từ thật cần được kiểm tra trên bản ghép của nhóm.
 
 ## 9. Hạn chế và hướng phát triển
 

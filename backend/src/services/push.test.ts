@@ -1,15 +1,18 @@
-import { test } from 'node:test';
+import { after, test } from 'node:test';
 import assert from 'node:assert/strict';
 
 process.env.DB_PATH = ':memory:';
 delete process.env.VAPID_PUBLIC_KEY;
 delete process.env.VAPID_PRIVATE_KEY;
 const { migrate } = await import('../db/migrate.ts');
-const { get, run } = await import('../db/index.ts');
+const { closeDb, get, run } = await import('../db/index.ts');
 const push = await import('./push.ts');
-migrate();
+await migrate();
+after(async () => {
+  await closeDb();
+});
 for (const id of [1, 2]) {
-  run('INSERT INTO users (id, email, name, password_hash) VALUES (?, ?, ?, ?)', id, `u${id}@example.org`, `U${id}`, 'x');
+  await run('INSERT INTO users (id, email, name, password_hash) VALUES (?, ?, ?, ?)', id, `u${id}@example.org`, `U${id}`, 'x');
 }
 
 const sub = (name: string) => ({
@@ -17,7 +20,7 @@ const sub = (name: string) => ({
   keys: { p256dh: 'p'.repeat(40), auth: 'a'.repeat(16) },
 });
 
-test('chỉ nhận endpoint HTTPS công khai', () => {
+test('chỉ nhận endpoint HTTPS công khai', async () => {
   assert.equal(push.isPublicPushEndpoint(sub('a').endpoint), true);
   assert.equal(push.isPublicPushEndpoint('https://updates.push.services.mozilla.com/wpush/v2/x'), true);
   for (const bad of [
@@ -28,25 +31,25 @@ test('chỉ nhận endpoint HTTPS công khai', () => {
     assert.equal(push.isPrivateAddress(ip), true, ip);
   }
   assert.equal(push.isPrivateAddress('142.250.1.1'), false);
-  assert.throws(() => push.subscribe(1, { ...sub('x'), endpoint: 'https://10.0.0.1/x' }));
+  await assert.rejects(() => push.subscribe(1, { ...sub('x'), endpoint: 'https://10.0.0.1/x' }));
 });
 
-test('khoá VAPID được tạo một lần và lưu lại', () => {
-  const first = push.getVapid();
-  assert.deepEqual(push.getVapid(), first);
-  assert.deepEqual(JSON.parse(get<{ value: string }>("SELECT value FROM app_kv WHERE key = 'vapid'")!.value), first);
+test('khoá VAPID được tạo một lần và lưu lại', async () => {
+  const first = await push.getVapid();
+  assert.deepEqual(await push.getVapid(), first);
+  assert.deepEqual(JSON.parse((await get<{ value: string }>("SELECT value FROM app_kv WHERE key = 'vapid'"))!.value), first);
 });
 
 test('đăng ký, huỷ đăng ký và cô lập giữa người dùng', async () => {
-  assert.deepEqual(push.subscribe(1, sub('a')), { subscriptions: 1 });
-  push.subscribe(1, sub('a'));
-  assert.deepEqual(push.pushStatus(1), { subscriptions: 1 });
-  push.subscribe(2, sub('b'));
+  assert.deepEqual(await push.subscribe(1, sub('a')), { subscriptions: 1 });
+  await push.subscribe(1, sub('a'));
+  assert.deepEqual(await push.pushStatus(1), { subscriptions: 1 });
+  await push.subscribe(2, sub('b'));
 
-  push.unsubscribe(2, sub('a').endpoint);
-  assert.deepEqual(push.pushStatus(1), { subscriptions: 1 });
-  push.unsubscribe(1, sub('a').endpoint);
-  assert.deepEqual(push.pushStatus(1), { subscriptions: 0 });
-  assert.deepEqual(push.pushStatus(2), { subscriptions: 1 });
+  await push.unsubscribe(2, sub('a').endpoint);
+  assert.deepEqual(await push.pushStatus(1), { subscriptions: 1 });
+  await push.unsubscribe(1, sub('a').endpoint);
+  assert.deepEqual(await push.pushStatus(1), { subscriptions: 0 });
+  assert.deepEqual(await push.pushStatus(2), { subscriptions: 1 });
   await assert.rejects(push.sendTestPush(1), /Chưa có thiết bị/);
 });

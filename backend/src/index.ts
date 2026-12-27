@@ -3,7 +3,7 @@ import { config } from './config.ts';
 import { ensureDefaultAdmin } from './services/auth.ts';
 import { startPushScheduler } from './services/push.ts';
 
-const app = createApp();
+const app = await createApp();
 if (!process.env.NODE_TEST_CONTEXT) {
   const seeded = await ensureDefaultAdmin();
   if (seeded.created) {

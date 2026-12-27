@@ -7,10 +7,12 @@ frontend/dist/
 !.env.docker.example
 .DS_Store
 
-# Dữ liệu cá nhân (sổ từ, tiến độ) và cache crawl — không commit
+# Dữ liệu cá nhân (sổ từ, tiến độ), PGlite local và cache crawl — không commit
 backend/data/*.db
 backend/data/*.db-*
+backend/data/pgdata/
 backend/data/crawl-cache/
+baocao_backup_sqlite/
 
 # Bộ từ chủ đề đã crawl sẵn thì GIỮ LẠI để app chạy ngay không cần crawl
 !backend/data/seed/

@@ -34,40 +34,40 @@ const handleTopicError: ErrorRequestHandler = (error, _req, res, next) => {
 export function createTopicsRouter(uid: (res: Response) => number) {
   const router = Router();
 
-  router.get('/topics', (_req, res) => {
-    res.json(listTopics(uid(res)));
+  router.get('/topics', async (_req, res) => {
+    res.json(await listTopics(uid(res)));
   });
 
-  router.get('/topics/:slug', (req, res) => {
-    res.json(getTopic(uid(res), slug.parse(req.params.slug)));
+  router.get('/topics/:slug', async (req, res) => {
+    res.json(await getTopic(uid(res), slug.parse(req.params.slug)));
   });
 
-  router.post('/topics/:slug/add', (req, res) => {
+  router.post('/topics/:slug/add', async (req, res) => {
     const { wordIds } = addBody.parse(req.body ?? {});
-    res.json(addToNotebook(uid(res), slug.parse(req.params.slug), wordIds));
+    res.json(await addToNotebook(uid(res), slug.parse(req.params.slug), wordIds));
   });
 
-  router.post('/topics/:slug/seen', (req, res) => {
+  router.post('/topics/:slug/seen', async (req, res) => {
     const { topicWordId, known } = seenBody.parse(req.body);
-    markSeen(uid(res), slug.parse(req.params.slug), topicWordId, known);
+    await markSeen(uid(res), slug.parse(req.params.slug), topicWordId, known);
     res.json({ ok: true });
   });
 
-  router.post('/topics', (req, res) => {
-    res.status(201).json(createCustomTopic(uid(res), topicBody.parse(req.body)));
+  router.post('/topics', async (req, res) => {
+    res.status(201).json(await createCustomTopic(uid(res), topicBody.parse(req.body)));
   });
 
-  router.delete('/topics/:slug', (req, res) => {
-    deleteCustomTopic(uid(res), slug.parse(req.params.slug));
+  router.delete('/topics/:slug', async (req, res) => {
+    await deleteCustomTopic(uid(res), slug.parse(req.params.slug));
     res.json({ ok: true });
   });
 
-  router.post('/topics/:slug/words', (req, res) => {
-    res.status(201).json(addWordToCustomTopic(uid(res), slug.parse(req.params.slug), wordBody.parse(req.body)));
+  router.post('/topics/:slug/words', async (req, res) => {
+    res.status(201).json(await addWordToCustomTopic(uid(res), slug.parse(req.params.slug), wordBody.parse(req.body)));
   });
 
-  router.delete('/topics/:slug/words/:wordId', (req, res) => {
-    removeWordFromCustomTopic(uid(res), slug.parse(req.params.slug), wordIdParam.parse(req.params.wordId));
+  router.delete('/topics/:slug/words/:wordId', async (req, res) => {
+    await removeWordFromCustomTopic(uid(res), slug.parse(req.params.slug), wordIdParam.parse(req.params.wordId));
     res.json({ ok: true });
   });
 

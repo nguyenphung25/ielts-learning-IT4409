@@ -47,8 +47,9 @@ const kindCount = (items: TenseItem[]) => ({
 
 const promptDTO = (p: WritingPrompt) => ({ ...p, targetLabels: p.targets.map((f) => FORM_LABEL[f]) });
 
-export function overview(userId: number) {
-  const rows = recentAttempts(userId);
+export async function overview(userId: number) {
+  const rows = await recentAttempts(userId);
+  const writings = (await get<{ n: number }>('SELECT COUNT(*) AS n FROM tense_writings WHERE user_id = ?', userId))?.n ?? 0;
   return {
     lessons: LESSONS.map((l) => ({
       id: l.id,
@@ -68,17 +69,17 @@ export function overview(userId: number) {
     })),
     stats: statsOf(rows, ALL_ITEMS),
     totals: {
-      writings: get<{ n: number }>('SELECT COUNT(*) AS n FROM tense_writings WHERE user_id = ?', userId)?.n ?? 0,
+      writings,
       items: ALL_ITEMS.length,
       prompts: ALL_PROMPTS.length,
     },
   };
 }
 
-export function lessonDetail(userId: number, lessonId: string) {
+export async function lessonDetail(userId: number, lessonId: string) {
   const pack = LESSON_PACKS.find((p) => p.lesson.id === lessonId);
   if (!pack) throw new HttpError(404, 'Không tìm thấy bài học');
-  const rows = recentAttempts(userId).filter((r) => r.lesson_id === lessonId);
+  const rows = (await recentAttempts(userId)).filter((r) => r.lesson_id === lessonId);
   return {
     lesson: pack.lesson,
     items: pack.items,
@@ -110,12 +111,12 @@ function weightedPick<T>(pool: T[], weight: (x: T) => number, n: number): T[] {
   return out;
 }
 
-export function createSession(userId: number, input: { lesson?: LessonId; mode?: SessionMode; count?: number; speak?: boolean } = {}) {
+export async function createSession(userId: number, input: { lesson?: LessonId; mode?: SessionMode; count?: number; speak?: boolean } = {}) {
   const mode = input.mode ?? 'mixed';
   const n = input.count ?? 10;
-  const rows = recentAttempts(userId);
+  const rows = await recentAttempts(userId);
   const dayAgo = Date.now() - 24 * 3600_000;
-  // SQLite trả giờ UTC không kèm múi giờ
+  // CSDL trả chuỗi giờ UTC dạng YYYY-MM-DD HH:MM:SS không kèm múi giờ
   const recent = new Set(rows.filter((r) => Date.parse(`${r.created_at.replace(' ', 'T')}Z`) > dayAgo).map((r) => r.item_id));
   const seen = new Set(rows.map((r) => r.item_id));
   // Thì càng yếu (tỉ lệ đúng thấp) càng được hỏi nhiều; câu vừa làm trong 24 giờ được hỏi ít lại
@@ -165,26 +166,26 @@ export function createSession(userId: number, input: { lesson?: LessonId; mode?:
 
 // ---------- Ghi lượt ----------
 
-function logAttempt(userId: number, item: TenseItem, kind: 'recognize' | ProduceMode, ok: boolean, answer: string) {
-  run(
+async function logAttempt(userId: number, item: TenseItem, kind: 'recognize' | ProduceMode, ok: boolean, answer: string) {
+  await run(
     'INSERT INTO tense_attempts (user_id, item_id, lesson_id, kind, ok, user_answer) VALUES (?, ?, ?, ?, ?, ?)',
     userId, item.id, item.lesson, kind, ok ? 1 : 0, answer.slice(0, 400),
   );
 }
 
-export function recordRecognition(userId: number, input: { itemId: string; lessonId?: string; ok: boolean; answer?: string }) {
+export async function recordRecognition(userId: number, input: { itemId: string; lessonId?: string; ok: boolean; answer?: string }) {
   const item = ITEM_BY_ID.get(input.itemId);
   if (!item || item.kind === 'produce') throw new HttpError(404, 'Không tìm thấy câu luyện');
-  logAttempt(userId, item, 'recognize', input.ok, input.answer ?? '');
+  await logAttempt(userId, item, 'recognize', input.ok, input.answer ?? '');
   const xp = input.ok ? XP.tenseRecognize : 0;
-  addXp(userId, xp, 'practice');
+  await addXp(userId, xp, 'practice');
   return { xp };
 }
 
 const norm = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}' ]/gu, '').replace(/\s+/g, ' ').trim();
 
 /** Chấm câu nói / gõ. Sai lần đầu: chỉ trả gợi ý (không lộ đáp án). Chỉ lần trả lời đầu được tính vào chỉ số. */
-export function checkAnswer(userId: number, input: { itemId: string; lessonId?: string; answer: string; mode?: ProduceMode; attempt?: number }) {
+export async function checkAnswer(userId: number, input: { itemId: string; lessonId?: string; answer: string; mode?: ProduceMode; attempt?: number }) {
   const item = ITEM_BY_ID.get(input.itemId);
   if (!item || item.kind !== 'produce') throw new HttpError(404, 'Không tìm thấy câu luyện');
   const mode = input.mode ?? 'type';
@@ -195,8 +196,8 @@ export function checkAnswer(userId: number, input: { itemId: string; lessonId?: 
   const correct = r.correct && !unchanged;
   const reveal = correct || attempt >= 2;
   const xp = correct ? (attempt === 1 ? XP.tenseUse : XP.tenseRetry) : 0;
-  if (attempt === 1) logAttempt(userId, item, mode, correct, input.answer);
-  if (attempt === 1 || xp) addXp(userId, xp, attempt === 1 ? 'practice' : undefined);
+  if (attempt === 1) await logAttempt(userId, item, mode, correct, input.answer);
+  if (attempt === 1 || xp) await addXp(userId, xp, attempt === 1 ? 'practice' : undefined);
   return {
     correct,
     reason: unchanged ? ('unchanged' as const) : r.reason,
@@ -229,7 +230,7 @@ export function analyze(text: string) {
 
 export const listPrompts = () => ALL_PROMPTS.map(promptDTO);
 
-export function submitWriting(userId: number, input: { promptId: string; text: string }) {
+export async function submitWriting(userId: number, input: { promptId: string; text: string }) {
   const prompt = PROMPT_BY_ID.get(input.promptId);
   if (!prompt) throw new HttpError(404, 'Không tìm thấy đề viết');
   const analysis = analyze(input.text);
@@ -237,20 +238,21 @@ export function submitWriting(userId: number, input: { promptId: string; text: s
   const targets = prompt.targets.map((form) => ({ form, label: FORM_LABEL[form], used: used.has(form) }));
   const sentenceCount = analysis.sentences.length;
   const enough = sentenceCount >= prompt.minSentences;
-  run(
+  await run(
     'INSERT INTO tense_writings (user_id, prompt_id, text, analysis_json) VALUES (?, ?, ?, ?)',
     userId, prompt.id, input.text, JSON.stringify(analysis),
   );
   const xp = enough ? XP.tenseWriting : 0;
-  addXp(userId, xp, 'practice');
+  await addXp(userId, xp, 'practice');
   return { analysis, targets, sentenceCount, minSentences: prompt.minSentences, enough, xp, model: prompt.model };
 }
 
-export function listWritings(userId: number) {
-  return all<{ id: number; prompt_id: string; text: string; analysis_json: string; created_at: string }>(
+export async function listWritings(userId: number) {
+  const rows = await all<{ id: number; prompt_id: string; text: string; analysis_json: string; created_at: string }>(
     'SELECT id, prompt_id, text, analysis_json, created_at FROM tense_writings WHERE user_id = ? ORDER BY id DESC LIMIT 10',
     userId,
-  ).map((r) => ({
+  );
+  return rows.map((r) => ({
     id: r.id,
     promptId: r.prompt_id,
     title: PROMPT_BY_ID.get(r.prompt_id)?.title ?? r.prompt_id,
@@ -264,7 +266,7 @@ export function listWritings(userId: number) {
 
 /** { chỉ số câu: { chỉ số từ (theo text.split(' ')): thì } } */
 export async function videoTenses(videoId: string): Promise<Record<number, Record<number, VerbForm>>> {
-  const row = get<{ sentences: string }>('SELECT sentences FROM transcripts WHERE video_id = ?', videoId);
+  const row = await get<{ sentences: string }>('SELECT sentences FROM transcripts WHERE video_id = ?', videoId);
   if (!row) throw new HttpError(404, 'Video này chưa có phụ đề');
   const sentences = JSON.parse(row.sentences) as { text: string }[];
   const out: Record<number, Record<number, VerbForm>> = {};
@@ -280,15 +282,16 @@ export async function videoTenses(videoId: string): Promise<Record<number, Recor
 
 // ---------- Báo lỗi nội dung / chấm sai ----------
 
-export function reportError(userId: number, input: { itemId: string; lessonId?: string; note: string }) {
+export async function reportError(userId: number, input: { itemId: string; lessonId?: string; note: string }) {
   const lessonId = ITEM_BY_ID.get(input.itemId)?.lesson ?? (LESSON_BY_ID.has(input.lessonId as LessonId) ? input.lessonId! : '');
-  run('INSERT INTO tense_reports (user_id, item_id, lesson_id, note) VALUES (?, ?, ?, ?)', userId, input.itemId, lessonId, input.note);
+  await run('INSERT INTO tense_reports (user_id, item_id, lesson_id, note) VALUES (?, ?, ?, ?)', userId, input.itemId, lessonId, input.note);
   return { ok: true };
 }
 
-export function listReports() {
-  return all<{ id: number; item_id: string; lesson_id: string; note: string; created_at: string; user_name: string }>(
+export async function listReports() {
+  const rows = await all<{ id: number; item_id: string; lesson_id: string; note: string; created_at: string; user_name: string }>(
     `SELECT r.id, r.item_id, r.lesson_id, r.note, r.created_at, u.name AS user_name
        FROM tense_reports r JOIN users u ON u.id = r.user_id ORDER BY r.id DESC LIMIT 100`,
-  ).map((r) => ({ id: r.id, itemId: r.item_id, lessonId: r.lesson_id, note: r.note, userName: r.user_name, createdAt: r.created_at }));
+  );
+  return rows.map((r) => ({ id: r.id, itemId: r.item_id, lessonId: r.lesson_id, note: r.note, userName: r.user_name, createdAt: r.created_at }));
 }

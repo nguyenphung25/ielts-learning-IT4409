@@ -4,10 +4,10 @@ import assert from 'node:assert/strict';
 
 process.env.DB_PATH = ':memory:';
 const { createApp } = await import('../app.ts');
-const { get, run } = await import('../db/index.ts');
-const server = createApp().listen(0, '127.0.0.1');
+const { closeDb, get, run } = await import('../db/index.ts');
+const server = (await createApp()).listen(0, '127.0.0.1');
 await once(server, 'listening');
-after(() => { server.close(); });
+after(async () => { server.close(); await closeDb(); });
 const address = server.address();
 assert.ok(address && typeof address !== 'string');
 const base = `http://127.0.0.1:${address.port}/api`;
@@ -39,8 +39,8 @@ const ids = async (query = '', as = cookie) =>
 
 const ID = 'arj7oStGLkU';
 // Nạp sẵn video + phụ đề vào cache để không gọi YouTube khi chạy test
-run("INSERT INTO videos (id, title, channel, thumbnail, duration_sec) VALUES (?, 'Procrastinator', 'TED', '', 844)", ID);
-run(
+await run("INSERT INTO videos (id, title, channel, thumbnail, duration_sec) VALUES (?, 'Procrastinator', 'TED', '', 844)", ID);
+await run(
   "INSERT INTO transcripts (video_id, lang, kind, sentences) VALUES (?, 'en', 'manual', ?)",
   ID, JSON.stringify([{ i: 0, start: 12.6, end: 19.4, text: 'So in college, I was a government major.' }]),
 );
@@ -69,14 +69,14 @@ test('tiến độ: chặn số giây lớn, không cộng quá thời gian th�
   assert.deepEqual(await (await call(`/videos/${ID}/progress`, { position: 60, seconds: 60 })).json(), { xp: 1 });
   // Gửi tiếp ngay lập tức: mới trôi qua ~0 giây nên chỉ được cộng vài giây, không thêm XP
   assert.deepEqual(await (await call(`/videos/${ID}/progress`, { position: 120, seconds: 60 })).json(), { xp: 0 });
-  const row = get<{ watch_seconds: number; last_position: number }>(
+  const row = (await get<{ watch_seconds: number; last_position: number }>(
     'SELECT watch_seconds, last_position FROM watch_history WHERE video_id = ?', ID,
-  )!;
+  ))!;
   assert.ok(row.watch_seconds < 70, `watch_seconds = ${row.watch_seconds}`);
   assert.equal(row.last_position, 120);
 
   // Giả lập lần gửi trước cách đây 2 phút → được cộng đủ 60 giây
-  run("UPDATE watch_history SET last_watched_at = datetime('now', '-120 seconds')");
+  await run("UPDATE watch_history SET last_watched_at = to_char((CURRENT_TIMESTAMP - INTERVAL '120 seconds') AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI:SS')");
   assert.deepEqual(await (await call(`/videos/${ID}/progress`, { position: 180, seconds: 60 })).json(), { xp: 1 });
 });
 
@@ -101,7 +101,7 @@ test('lưu video: không lọt vào lịch sử, không ảnh hưởng XP, riên
 
   // Không ghi đè tên video đã có
   await call(`/videos/${ID}/saved`, { saved: true, title: 'Tên giả' }, 'PUT', other);
-  assert.equal(get<{ title: string }>('SELECT title FROM videos WHERE id = ?', ID)!.title, 'Procrastinator');
+  assert.equal((await get<{ title: string }>('SELECT title FROM videos WHERE id = ?', ID))!.title, 'Procrastinator');
   assert.equal((await (await call(`/videos/${ID}`, undefined, 'GET', other)).json()).saved, true);
   assert.equal((await (await call(`/videos/${ID}`)).json()).saved, false);
   await call(`/videos/${ID}/saved`, { saved: false }, 'PUT', other);
@@ -135,13 +135,13 @@ test('ghi chú: thêm, xem theo thời gian, xoá; người khác không thấy'
 test('tải phụ đề lên cho video chưa có phụ đề', async () => {
   const NEW = 'abcdefgh123';
   assert.equal((await call(`/videos/${NEW}/transcript`, { content: 'rác' })).status, 400);
-  assert.equal(get('SELECT 1 FROM videos WHERE id = ?', NEW), undefined);
+  assert.equal(await get('SELECT 1 FROM videos WHERE id = ?', NEW), undefined);
 
   const res = await call(`/videos/${NEW}/transcript`, { content: 'WEBVTT\n\n00:01.000 --> 00:02.000\nHello world.' });
   assert.equal(res.status, 200);
   assert.equal((await res.json()).sentences[0].text, 'Hello world.');
   assert.equal((await (await call(`/videos/${NEW}`)).json()).sentences.length, 1);
-  assert.equal(get<{ source: string }>('SELECT source FROM transcripts WHERE video_id = ?', NEW)!.source, 'upload');
+  assert.equal((await get<{ source: string }>('SELECT source FROM transcripts WHERE video_id = ?', NEW))!.source, 'upload');
 });
 
 test('kênh gợi ý: danh sách, chặn id sai và kênh lạ', async () => {

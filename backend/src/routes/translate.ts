@@ -10,8 +10,8 @@ translateRouter.post('/translate/batch', async (req, res) => {
   res.json({ translations: await translateBatch(texts) });
 });
 
-translateRouter.get('/translate/providers', (_req, res) => {
-  res.json(providerStatus());
+translateRouter.get('/translate/providers', async (_req, res) => {
+  res.json(await providerStatus());
 });
 
 translateRouter.post('/translate/hymt/test', requireAdmin, async (req, res) => {

@@ -2,7 +2,7 @@
 
 Bài tập lớn môn Công nghệ Web. Ứng dụng web học tiếng Anh theo hướng IELTS: xem video YouTube có phụ đề, bấm vào từ để tra nghĩa, lưu vào sổ từ vựng, ôn bằng flashcard lặp lại ngắt quãng (FSRS), luyện tập nhiều dạng bài, học bộ từ IELTS theo chủ đề, shadowing và chép chính tả.
 
-- **Backend**: Node.js 24 + TypeScript + Express 5 + SQLite (`node:sqlite`)
+- **Backend**: Node.js 24 + TypeScript + Express 5 + PostgreSQL (`pg`, kèm PGlite nhúng cho dev/test không cần cài DB)
 - **Frontend**: React 19 + Vite + Tailwind CSS 4 + TanStack Query + react-router
 - **Deploy**: Docker Compose
 
@@ -20,7 +20,7 @@ ielts-learning-IT4409/
 │   │   ├── seed/                # dữ liệu nạp sẵn (bộ từ chủ đề .json) — có commit
 │   │   └── ngsl/                # danh sách từ NGSL (.csv)
 │   └── src/
-│       ├── db/                  # kết nối SQLite, schema + migration, seed
+│       ├── db/                  # kết nối PostgreSQL/PGlite, schema + migration, seed
 │       ├── routes/              # định nghĩa route Express (/api/...)
 │       ├── services/            # xử lý nghiệp vụ, mỗi mảng một dịch vụ
 │       │   └── translate/       # các nguồn dịch (Google, MyMemory…)
@@ -86,7 +86,7 @@ git push -u origin lamthietrinh/auth
 - **Không commit thẳng lên `main`**, mọi thay đổi đi qua PR.
 - Message commit dạng `loại(phạm vi): mô tả tiếng Việt`. Loại thường dùng: `feat` (tính năng), `fix` (sửa lỗi), `docs`, `style`, `refactor`, `test`, `chore`.
 - PR được người xem duyệt thì merge bằng **Create a merge commit** (giữ lịch sử từng người), sau đó xoá nhánh.
-- Không push `node_modules/`, `.env`, file DB `*.db` (đã có trong `.gitignore`).
+- Không push `node_modules/`, `.env`, thư mục dữ liệu cục bộ (`*.db`, `backend/data/pgdata/`) (đã có trong `.gitignore`).
 
 ---
 
@@ -110,7 +110,7 @@ npm run dev
 
 Giao diện ở http://localhost:5173. Vite chuyển các yêu cầu `/api` đến Express ở cổng 4000. Kiểm tra kết nối tại http://localhost:4000/api/health.
 
-SQLite tự tạo tệp `backend/data/app.db`. Có thể đổi đường dẫn qua `DB_PATH`. Mỗi migration có mã riêng và chỉ chạy một lần. Khi thay đổi cấu trúc bảng đã phát hành, hãy thêm migration mới.
+Khi phát triển cục bộ mà không đặt `DATABASE_URL`, backend tự động dùng **PGlite** (động cơ PostgreSQL nhúng chuẩn 100%) lưu tại `backend/data/pgdata` (đổi được qua `PGLITE_DIR`, hoặc `:memory:` khi chạy test). Ở môi trường production/Docker, đặt biến `DATABASE_URL` trỏ tới máy chủ PostgreSQL. Mỗi migration có mã riêng và chỉ chạy một lần. Khi thay đổi cấu trúc bảng đã phát hành, hãy thêm migration mới.
 
 ```bash
 npm run typecheck
@@ -146,7 +146,7 @@ Mở http://localhost:4000 và đăng ký tài khoản quản trị đầu tiên
 
 Compose chỉ mở cổng trên máy chủ cục bộ. Đặt reverse proxy HTTPS trước cổng này khi triển khai lên tên miền để trình duyệt gửi cookie `Secure` và cho phép dùng micro. Có thể đặt biến `PORT` để đổi cổng phía máy chủ.
 
-SQLite nằm tại `/data/app.db` trong volume `app-data`. Dùng `docker compose down` để dừng dịch vụ và giữ dữ liệu.
+PostgreSQL chạy trong dịch vụ `postgres` (`postgres:17-alpine`) với dữ liệu (bao gồm cả bản ghi âm Fluency `BYTEA`) lưu bền vững trong volume `pg-data`. Container `app` kết nối qua `DATABASE_URL` và không cần persistent volume riêng. Dùng `docker compose down` để dừng dịch vụ và giữ dữ liệu, hoặc `pg_dump` / `psql` để sao lưu và khôi phục.
 
 ## Thuật toán ôn tập
 

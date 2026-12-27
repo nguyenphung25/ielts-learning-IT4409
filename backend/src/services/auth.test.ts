@@ -46,3 +46,17 @@ test('tài khoản dùng thử từ DEMO_EMAIL/DEMO_PASSWORD được tạo tự
     delete process.env.DEMO_PASSWORD;
   }
 });
+
+test('đổi ADMIN_EMAIL/ADMIN_PASSWORD trong env tự đồng bộ tài khoản quản trị', async () => {
+  process.env.ADMIN_EMAIL = 'admin@gmail.com';
+  process.env.ADMIN_PASSWORD = 'admin123@@';
+  try {
+    await ensureDefaultAdmin();
+    const logged = await login({ email: 'admin@gmail.com', password: 'admin123@@' });
+    assert.equal(logged.role, 'admin');
+    assert.equal(logged.email, 'admin@gmail.com');
+  } finally {
+    delete process.env.ADMIN_EMAIL;
+    delete process.env.ADMIN_PASSWORD;
+  }
+});

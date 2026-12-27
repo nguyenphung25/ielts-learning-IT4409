@@ -88,20 +88,54 @@ export async function authStatus() {
 /**
  * Đảm bảo luôn có 1 tài khoản quản trị riêng khi khởi động server thật.
  * Có thể cấu hình qua ADMIN_EMAIL, ADMIN_PASSWORD, ADMIN_NAME trong môi trường / .env.
+ * Nếu đổi ADMIN_EMAIL / ADMIN_PASSWORD trong env, tự đồng bộ tài khoản quản trị mặc định.
  */
 export async function ensureDefaultAdmin() {
-  const email = (process.env.ADMIN_EMAIL ?? 'admin@ieltslearn.local').trim().toLowerCase();
+  const envEmail = process.env.ADMIN_EMAIL?.trim().toLowerCase();
+  const envPassword = process.env.ADMIN_PASSWORD;
+  const email = envEmail || 'admin@ieltslearn.local';
   const name = (process.env.ADMIN_NAME ?? 'Quản trị viên').trim() || 'Quản trị viên';
-  const password = process.env.ADMIN_PASSWORD ?? 'Admin@123456';
-  const hasAdmin = (await get<{ n: number }>("SELECT COUNT(*) AS n FROM users WHERE role = 'admin'"))!.n > 0;
-  if (hasAdmin) return { created: false, email };
-  const existing = await get<{ id: number }>('SELECT id FROM users WHERE email = ?', email);
+  const password = envPassword ?? 'Admin@123456';
+
+  const existing = await get<{ id: number; password_hash: string; role: string; email_verified: number }>(
+    'SELECT id, password_hash, role, email_verified FROM users WHERE email = ?',
+    email,
+  );
   if (existing) {
-    await run("UPDATE users SET role = 'admin' WHERE id = ?", existing.id);
+    const needPw = Boolean(envPassword && !(await verifyPassword(envPassword, existing.password_hash)));
+    if (existing.role !== 'admin' || existing.email_verified !== 1 || needPw) {
+      const hash = needPw ? await hashPassword(password) : existing.password_hash;
+      await run("UPDATE users SET role = 'admin', email_verified = 1, password_hash = ? WHERE id = ?", hash, existing.id);
+    }
     return { created: false, email };
   }
+
+  // Nếu đổi ADMIN_EMAIL từ mặc định 'admin@ieltslearn.local' sang email mới → cập nhật trực tiếp bản ghi admin mặc định
+  if (envEmail && envEmail !== 'admin@ieltslearn.local') {
+    const legacy = await get<{ id: number }>("SELECT id FROM users WHERE email = 'admin@ieltslearn.local' AND role = 'admin'");
+    if (legacy) {
+      const hash = await hashPassword(password);
+      await run(
+        "UPDATE users SET email = ?, name = ?, password_hash = ?, role = 'admin', email_verified = 1 WHERE id = ?",
+        email,
+        name,
+        hash,
+        legacy.id,
+      );
+      return { created: false, email };
+    }
+  }
+
+  const hasAdmin = (await get<{ n: number }>("SELECT COUNT(*) AS n FROM users WHERE role = 'admin'"))!.n > 0;
+  if (hasAdmin && !envEmail) return { created: false, email };
+
   const hash = await hashPassword(password);
-  await run("INSERT INTO users (email, name, password_hash, role) VALUES (?, ?, ?, 'admin')", email, name, hash);
+  await run(
+    "INSERT INTO users (email, name, password_hash, role, email_verified) VALUES (?, ?, ?, 'admin', 1)",
+    email,
+    name,
+    hash,
+  );
   return { created: true, email };
 }
 

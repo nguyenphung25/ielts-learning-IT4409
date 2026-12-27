@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { Download, Play, Plus, Volume2 } from 'lucide-react';
+import { Download, FolderPlus, Play, Plus, Volume2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { listWords } from '../api/words.ts';
 import { speak } from '../lib/speak.ts';
 import type { Word, WordStatus } from '../types/words.ts';
+import AddToTopicModal from '../components/word/AddToTopicModal.tsx';
 import WordDetail from '../components/word/WordDetail.tsx';
 import AddWordForm from '../components/word/AddWordForm.tsx';
 import PhrasesTab from '../components/word/PhrasesTab.tsx';
@@ -113,6 +114,7 @@ function WordsTab() {
   const [sort, setSort] = useState('newest');
   const [source, setSource] = useState<Word['source'] | ''>('');
   const [open, setOpen] = useState<Word | null>(null);
+  const [topicTarget, setTopicTarget] = useState<Word | null>(null);
   const [adding, setAdding] = useState(false);
 
   const list = useQuery({
@@ -220,17 +222,32 @@ function WordsTab() {
                   <span className="rounded-full bg-surface-2 px-2 py-0.5 text-muted">{SOURCE_LABELS[w.source]}</span>
                 </div>
               </div>
-              <button
-                type="button"
-                className="btn-ghost press size-10 shrink-0 p-0"
-                aria-label="Nghe"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  speak(w.word, w.audio);
-                }}
-              >
-                <Volume2 size={18} />
-              </button>
+              <div className="flex shrink-0 items-center gap-1">
+                <button
+                  type="button"
+                  className="btn-ghost press size-9 p-0"
+                  aria-label={`Thêm ${w.word} vào chủ đề`}
+                  title="Thêm vào chủ đề của tôi"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setTopicTarget(w);
+                  }}
+                >
+                  <FolderPlus size={17} />
+                </button>
+                <button
+                  type="button"
+                  className="btn-ghost press size-9 p-0"
+                  aria-label="Nghe"
+                  title="Nghe phát âm"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    speak(w.word, w.audio);
+                  }}
+                >
+                  <Volume2 size={18} />
+                </button>
+              </div>
             </div>
             <p className="mt-2 font-semibold">{w.meaningVi}</p>
             {w.sentence && (
@@ -252,6 +269,7 @@ function WordsTab() {
       </ul>
 
       {open && <WordDetail word={open} onClose={() => setOpen(null)} />}
+      {topicTarget && <AddToTopicModal word={topicTarget} onClose={() => setTopicTarget(null)} />}
       {adding && <AddWordForm onClose={() => setAdding(false)} />}
     </div>
   );

@@ -3,9 +3,9 @@ info:
   title: IELTS Learn Web API (Nhóm 14 — IT4409)
   version: "1.0.0"
   description: |
-    Đặc tả OpenAPI 3.0.3 đầy đủ cho toàn bộ 95 REST API endpoints của hệ thống IELTS Learn (commit 4a607fb).
-    Sắp xếp theo đúng 11 nhóm nghiệp vụ (API-01 đến API-95) khớp 100% với Bảng 4.3 trong báo cáo.
-    Xác thực phiên bằng Cookie HttpOnly (sid); 5 endpoint công khai khai báo security: [].
+    Đặc tả OpenAPI 3.0.3 đầy đủ cho toàn bộ 99 REST API endpoints của hệ thống IELTS Learn (nhánh main, commit 89c1da8).
+    Sắp xếp theo đúng 11 nhóm nghiệp vụ (API-01 đến API-99) khớp 100% với Bảng 4.3 trong báo cáo.
+    Xác thực phiên bằng Cookie HttpOnly (sid) kết hợp xác thực email OTP 6 số (Resend/Brevo) và Rate Limiting đăng nhập; 9 endpoint công khai khai báo security: [].
     Mọi phản hồi lỗi đều thống nhất định dạng JSON { "error": "<Thông báo tiếng Việt>" }.
 servers:
   - url: http://localhost:4000
@@ -14,7 +14,7 @@ servers:
     description: Bản triển khai trực tuyến trên Railway (HTTPS)
 tags:
   - name: "Hệ thống & Xác thực"
-    description: "API-01..08: Kiểm tra sức khỏe, đăng ký, đăng nhập, đăng xuất và quản lý hồ sơ/mật khẩu"
+    description: "API-01..08 & API-96..99: Kiểm tra sức khỏe, đăng ký, xác thực OTP 6 số, quên/đặt lại mật khẩu, đăng nhập (có Rate Limit), đăng xuất và hồ sơ"
   - name: "Trang chủ, Tiến độ & Cài đặt"
     description: "API-09..12: Bảng điều khiển 5 trạm, tiến độ 30 ngày/heatmap 84 ngày và cài đặt cá nhân"
   - name: "Quản trị hệ thống (Admin)"
@@ -179,10 +179,126 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
+  /api/auth/verify-email:
+    post:
+      operationId: API-96_post_api_auth_verify_email
+      summary: "API-96 — Xác thực email đăng ký bằng mã OTP 6 số và cấp Cookie HttpOnly sid (Công khai)"
+      tags: ["Hệ thống & Xác thực"]
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, code]
+              properties:
+                email:
+                  type: string
+                  format: email
+                code:
+                  type: string
+                  pattern: "^\\d{6}$"
+                remember:
+                  type: boolean
+      responses:
+        "200":
+          description: Xác thực thành công và cấp phiên Cookie HttpOnly sid
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  user:
+                    $ref: "#/components/schemas/PublicUser"
+        "400":
+          description: Mã OTP không đúng, đã hết hạn hoặc vượt quá số lần thử
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/auth/resend-verification:
+    post:
+      operationId: API-97_post_api_auth_resend_verification
+      summary: "API-97 — Gửi lại mã OTP 6 số xác thực email qua Resend/Brevo (chống spam cooldown 60s) (Công khai)"
+      tags: ["Hệ thống & Xác thực"]
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email]
+              properties:
+                email:
+                  type: string
+                  format: email
+      responses:
+        "200":
+          description: Đã gửi lại mã OTP xác thực
+        "429":
+          description: Chưa hết thời gian chờ 60 giây giữa hai lần gửi lại
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/auth/forgot-password:
+    post:
+      operationId: API-98_post_api_auth_forgot_password
+      summary: "API-98 — Yêu cầu gửi mã OTP 6 số đặt lại mật khẩu (luôn trả 200 tránh lộ email) (Công khai)"
+      tags: ["Hệ thống & Xác thực"]
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email]
+              properties:
+                email:
+                  type: string
+                  format: email
+      responses:
+        "200":
+          description: Phản hồi thành công trung lập (không tiết lộ email có tồn tại hay không)
+  /api/auth/reset-password:
+    post:
+      operationId: API-99_post_api_auth_reset_password
+      summary: "API-99 — Đặt lại mật khẩu mới bằng mã OTP 6 số và thu hồi toàn bộ phiên cũ (Công khai)"
+      tags: ["Hệ thống & Xác thực"]
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, code, newPassword]
+              properties:
+                email:
+                  type: string
+                  format: email
+                code:
+                  type: string
+                  pattern: "^\\d{6}$"
+                newPassword:
+                  type: string
+                  minLength: 6
+      responses:
+        "200":
+          description: Đổi mật khẩu thành công và đã hủy mọi phiên đăng nhập cũ
+        "400":
+          description: Mã OTP không hợp lệ hoặc đã hết hạn
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
   /api/auth/login:
     post:
       operationId: API-04_post_api_auth_login
-      summary: "API-04 — Đăng nhập bằng email/mật khẩu và cấp Cookie HttpOnly sid (Công khai)"
+      summary: "API-04 — Đăng nhập bằng email/mật khẩu (có Rate Limit 15 lần/15 phút) và cấp Cookie HttpOnly sid (Công khai)"
       tags: ["Hệ thống & Xác thực"]
       security: []
       requestBody:

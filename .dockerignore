@@ -10,6 +10,8 @@ backend/*
 backend/data/*
 !backend/data/topics.json
 !backend/data/topics-LICENSE.txt
+!backend/data/ngsl/
+!backend/data/ngsl/**
 !frontend/
 frontend/*
 !frontend/package.json

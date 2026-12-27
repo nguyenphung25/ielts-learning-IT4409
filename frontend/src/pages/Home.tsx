@@ -1,5 +1,6 @@
+import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { ArrowRight, Check, Compass, Layers, Play, Shapes, Sparkles, Target, Volume2 } from 'lucide-react';
+import { ArrowRight, Check, ChevronDown, ChevronUp, Compass, Layers, Play, Shapes, Sparkles, Target, Volume2 } from 'lucide-react';
 import { Link } from 'react-router';
 import { getHistory } from '../api/videos.ts';
 import { Emoji3D } from '../components/ui/Emoji3D.tsx';
@@ -139,7 +140,8 @@ function Station({ step, current }: { step: TodayStep; current: boolean }) {
   );
 }
 
-function TodayCard({ steps }: { steps: TodayStep[] }) {
+function TodayCard({ steps, isNewLearner }: { steps: TodayStep[]; isNewLearner: boolean }) {
+  const [showPlan, setShowPlan] = useState(false);
   const finished = steps.filter((s) => s.done).length;
   const allDone = finished === steps.length && steps.length > 0;
   const next = steps.find((s) => !s.done);
@@ -164,6 +166,7 @@ function TodayCard({ steps }: { steps: TodayStep[] }) {
         />
         {steps.map((s) => {
           const isCurrent = next?.key === s.key && !allDone;
+          const label = s.key === 'review' && isNewLearner ? 'Chọn chủ đề' : STEP_META[s.key].short;
           return (
             <li key={s.key} className="relative flex flex-col items-center px-0.5 text-center">
               <Link
@@ -174,7 +177,7 @@ function TodayCard({ steps }: { steps: TodayStep[] }) {
                 <Station step={s} current={isCurrent} />
               </Link>
               <span className={cn('mt-2 text-xs leading-tight font-semibold', isCurrent ? 'text-ink' : 'text-muted')}>
-                {STEP_META[s.key].short}
+                {label}
               </span>
             </li>
           );
@@ -183,17 +186,28 @@ function TodayCard({ steps }: { steps: TodayStep[] }) {
       <div className="mt-5 flex flex-wrap items-center gap-3 rounded-2xl bg-surface-2 p-4">
         <div className="min-w-0 flex-1 basis-56">
           <p className="text-xs font-bold tracking-wider text-brand-600 uppercase dark:text-brand-300">
-            {allDone ? 'Hoàn thành' : 'Bước tiếp theo'}
+            {allDone ? 'Hoàn thành' : isNewLearner ? 'Bắt đầu cho người mới' : 'Bước tiếp theo'}
           </p>
           <p className="font-extrabold text-ink">{allDone ? 'Đã xong buổi học hôm nay 🎉' : (next?.title ?? 'Tiếp tục')}</p>
-          <p className="line-clamp-1 text-sm text-muted">
+          <p className="mt-0.5 text-sm leading-relaxed text-muted">
             {allDone ? 'Muốn học thêm? Thử một lượt nói trôi chảy 4/3/2 hoặc luyện tập từ vựng.' : next?.desc}
           </p>
         </div>
-        <div className="flex items-center gap-3">
-          <Link to="/progress" className="text-sm font-semibold text-muted hover:text-ink hover:underline">
-            Xem kế hoạch
-          </Link>
+        <div className="flex flex-wrap items-center gap-2.5">
+          <button
+            type="button"
+            aria-expanded={showPlan}
+            onClick={() => setShowPlan((v) => !v)}
+            className="inline-flex items-center gap-1 rounded-lg px-2 py-1.5 text-sm font-semibold text-muted hover:bg-surface-3 hover:text-ink"
+          >
+            {showPlan ? 'Ẩn kế hoạch' : 'Xem kế hoạch'}
+            {showPlan ? <ChevronUp className="size-4" /> : <ChevronDown className="size-4" />}
+          </button>
+          {isNewLearner && (
+            <Link to="/placement" className="btn-ghost h-11 px-4 text-sm">
+              Ước lượng vốn từ
+            </Link>
+          )}
           {next && !allDone && (
             <Link to={next.link} className="btn-primary h-11 px-6 text-sm">
               Bắt đầu
@@ -201,6 +215,38 @@ function TodayCard({ steps }: { steps: TodayStep[] }) {
           )}
         </div>
       </div>
+
+      {showPlan && (
+        <ul className="mt-3 divide-y divide-line rounded-2xl border border-line bg-surface px-4" aria-label="Chi tiết kế hoạch hôm nay">
+          {steps.map((s) => (
+            <li key={s.key} className="flex flex-wrap items-center gap-3 py-3">
+              <span className={cn(
+                'flex size-7 shrink-0 items-center justify-center rounded-full text-xs font-bold',
+                s.done ? 'bg-emerald-500 text-white' : 'bg-surface-2 text-muted',
+              )}>
+                {s.done ? <Check className="size-4" strokeWidth={3} /> : <Emoji3D emoji={STEP_META[s.key].emoji} size={18} />}
+              </span>
+              <div className="min-w-0 flex-1">
+                <p className={cn('text-sm font-bold', s.done ? 'text-muted line-through' : 'text-ink')}>{s.title}</p>
+                <p className="text-xs text-muted">{s.desc}</p>
+              </div>
+              {s.progress && (
+                <span className={cn(
+                  'rounded-full px-2.5 py-0.5 text-xs font-bold tabular-nums',
+                  s.done ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300' : 'bg-surface-2 text-muted',
+                )}>
+                  {s.progress}
+                </span>
+              )}
+              {!s.done && (
+                <Link to={s.link} className="text-xs font-bold text-brand-600 hover:underline dark:text-brand-300">
+                  Làm ngay →
+                </Link>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
     </section>
   );
 }
@@ -432,7 +478,7 @@ export default function Home() {
   return (
     <div className="space-y-6">
       <Hero h={h} />
-      <TodayCard steps={h.todaySteps} />
+      <TodayCard steps={h.todaySteps} isNewLearner={h.vocabStats.total === 0 && h.dueCount === 0} />
       <ContinueWatching items={history.data?.items ?? []} />
       <Shortcuts />
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">

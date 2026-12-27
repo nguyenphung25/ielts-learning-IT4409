@@ -69,8 +69,8 @@ function Stats() {
       <dl className="grid grid-cols-3 gap-2 text-center">
         {[
           { label: 'Lượt nói', value: stats.data.total },
-          { label: 'Nói đúng', value: stats.data.matched },
-          { label: 'Chính xác', value: `${stats.data.accuracy}%` },
+          { label: 'Nhận ra từ', value: stats.data.matched },
+          { label: 'Tỉ lệ khớp', value: `${stats.data.accuracy}%` },
         ].map(({ label, value }) => (
           <div key={label} className="card p-3">
             <dt className="muted text-sm">{label}</dt>
@@ -118,7 +118,7 @@ function Session({ source, round, onRestart }: { source: SpeakingSource; round: 
         className="card"
         emoji="🎉"
         title="Xong lượt luyện nói!"
-        description={`Nói đúng ${score.matched}/${items.length} · +${score.xp} XP`}
+        description={`Nhận ra từ mục tiêu ${score.matched}/${items.length} câu · +${score.xp} XP`}
       >
         <button type="button" className="btn-primary" onClick={onRestart}>Luyện lượt mới</button>
       </Celebration>
@@ -246,12 +246,23 @@ function Target({ item, onNext }: { item: SpeakingItem; onNext: (matched: boolea
 
       {attempt.isError && <p className="error" role="alert">{attempt.error.message}</p>}
       {attempt.data && (attempt.data.matched ? (
-        <Celebration
-          emoji="🎯"
-          title="Chính xác!"
-          description={attempt.data.xp ? `+${attempt.data.xp} XP` : 'Mục này hôm nay đã được cộng XP rồi.'}
-          className="py-2"
-        />
+        <div className="space-y-2">
+          <Celebration
+            emoji="🎯"
+            title="Đã nhận ra từ mục tiêu!"
+            description={
+              attempt.data.xp
+                ? `+${attempt.data.xp} XP · Máy kiểm tra phát âm và sự xuất hiện của từ mục tiêu (chưa chấm ngữ pháp) — hãy tự đối chiếu với câu gợi ý.`
+                : 'Mục này hôm nay đã được cộng XP rồi. Máy chỉ kiểm tra từ mục tiêu, chưa chấm ngữ pháp.'
+            }
+            className="py-2"
+          />
+          {!/\s/.test(item.targetText.trim()) && typed.trim().split(/\s+/).filter(Boolean).length < 5 && (
+            <p className="rounded-xl border border-amber-400/40 bg-amber-500/10 px-3 py-2 text-center text-xs font-medium text-amber-800 dark:text-amber-200">
+              Mẹo IELTS: thử đặt câu hoàn chỉnh hơn (ít nhất 5–6 từ, có chủ ngữ và động từ) để luyện phản xạ nói tự nhiên hơn.
+            </p>
+          )}
+        </div>
       ) : (
         <p className="rounded-xl bg-surface-2 p-3 text-center font-bold" role="status">
           Chưa nghe thấy đủ “{item.targetText}” (khớp {Math.round(attempt.data.score * 100)}%). Thử lại nhé!

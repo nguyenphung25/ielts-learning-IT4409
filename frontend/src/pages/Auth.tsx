@@ -194,11 +194,23 @@ export default function Auth({ register = false }: { register?: boolean }) {
                 <PasswordInput id={`${id}confirm`} value={confirm} onChange={setConfirm} autoComplete="new-password" />
               </div>
             )}
-            <label className="flex cursor-pointer items-center gap-2.5 text-sm text-muted select-none">
-              <input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)}
-                className="size-4 rounded accent-brand-600" />
-              Ghi nhớ đăng nhập trên máy này (30 ngày)
-            </label>
+            <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-muted">
+              <label className="flex cursor-pointer items-center gap-2.5 select-none">
+                <input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)}
+                  className="size-4 rounded accent-brand-600" />
+                Ghi nhớ đăng nhập (30 ngày)
+              </label>
+              {!register && (
+                <details className="text-right">
+                  <summary className="cursor-pointer list-none font-semibold text-brand-600 hover:underline dark:text-brand-300">
+                    Quên mật khẩu?
+                  </summary>
+                  <p className="mt-1.5 max-w-xs rounded-xl bg-surface-2 p-2.5 text-left text-xs text-muted">
+                    Ứng dụng không dùng email tự động. Hãy liên hệ quản trị viên lớp/nhóm để đặt lại mật khẩu cho tài khoản của bạn.
+                  </p>
+                </details>
+              )}
+            </div>
             {error && (
               <p role="alert" className="rounded-xl bg-rose-50 px-3.5 py-2.5 text-sm font-medium text-rose-700 dark:bg-rose-500/10 dark:text-rose-300">
                 {error}

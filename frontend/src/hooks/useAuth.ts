@@ -15,8 +15,11 @@ export function useAuth() {
       }
     },
     staleTime: 60_000,
+    retry: (count, err) => count < 2 && (!(err instanceof ApiError) || err.status >= 500),
   });
-  return { user: q.data ?? null, isLoading: q.isLoading, error: q.error, retry: q.refetch };
+  // Nếu đã có thông tin phiên trước đó và lần refetch nền bị 502 thoáng qua, vẫn giữ giao diện thay vì đá ra màn hình trắng
+  const hasCachedUser = q.data !== undefined;
+  return { user: q.data ?? null, isLoading: q.isLoading, error: hasCachedUser ? null : q.error, retry: q.refetch };
 }
 
 export function useLogin(kind: 'login' | 'register') {

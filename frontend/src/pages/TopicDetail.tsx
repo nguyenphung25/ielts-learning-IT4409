@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, Check, Plus, Trash2, Volume2 } from 'lucide-react';
+import { ArrowLeft, Check, Network, Plus, Trash2, Volume2 } from 'lucide-react';
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { toast } from 'sonner';
@@ -11,6 +11,7 @@ import SwipeDeck from '../components/topics/SwipeDeck.tsx';
 import { topicAccent } from '../components/topics/TopicCard.tsx';
 import { Emoji3D } from '../components/ui/Emoji3D.tsx';
 import { cn } from '../lib/cn.ts';
+import { posVi } from '../lib/pos.ts';
 import type { TopicWord } from '../types/topics.ts';
 
 function WordList({ words, busy, addWord, removeWord }: {
@@ -22,40 +23,60 @@ function WordList({ words, busy, addWord, removeWord }: {
   const audioAvailable = canPronounce();
   return (
     <ul className="stagger space-y-2" aria-label="Danh sách từ">
-      {words.map((word) => (
-        <li key={word.id} className="card card-hover grid grid-cols-1 gap-3 p-4 sm:grid-cols-[1fr_2fr_auto] sm:items-center">
-          <div>
-            <p lang="en" className="font-display text-lg font-extrabold">{word.word}</p>
-            <p className="font-ipa text-sm text-muted">{[word.ipa, word.pos].filter(Boolean).join(' · ')}</p>
-          </div>
-          <div>
-            <p className="font-semibold">{word.meaningVi}</p>
-            {word.example && <p lang="en" className="mt-1 text-sm">{word.example}</p>}
-            {word.exampleVi && <p className="text-sm text-muted">{word.exampleVi}</p>}
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            {audioAvailable && (
-              <button type="button" className="btn-ghost" aria-label={`Nghe ${word.word}`} onClick={() => pronounce(word.word)}>
-                <Volume2 size={16} aria-hidden="true" /> Nghe
-              </button>
-            )}
-            {word.inNotebook ? (
-              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2.5 py-1 text-xs font-bold text-emerald-800 dark:bg-emerald-500/15 dark:text-emerald-300">
-                <Check size={14} aria-hidden="true" /> Trong sổ
-              </span>
-            ) : (
-              <button type="button" className="btn-ghost" aria-label={`Thêm ${word.word} vào sổ`} disabled={busy} onClick={() => addWord(word.id)}>
-                <Plus size={16} aria-hidden="true" /> Thêm
-              </button>
-            )}
-            {removeWord && (
-              <button type="button" className="btn-ghost text-red-600 dark:text-red-400" aria-label={`Xoá ${word.word} khỏi bộ`} disabled={busy} onClick={() => removeWord(word)}>
-                <Trash2 size={16} aria-hidden="true" /> Xoá
-              </button>
-            )}
-          </div>
-        </li>
-      ))}
+      {words.map((word) => {
+        const isSingle = !/\s/.test(word.word.trim());
+        const profileUrl = `/profile/${encodeURIComponent(word.word.trim().toLowerCase())}`;
+        return (
+          <li key={word.id} className="card card-hover grid grid-cols-1 gap-3 p-4 sm:grid-cols-[1fr_2fr_auto] sm:items-center">
+            <div>
+              {isSingle ? (
+                <Link
+                  to={profileUrl}
+                  lang="en"
+                  title="Xem hồ sơ từ (họ từ, đồng nghĩa, CEFR)"
+                  className="font-display text-lg font-extrabold text-ink transition-colors hover:text-brand-600 dark:hover:text-brand-300"
+                >
+                  {word.word}
+                </Link>
+              ) : (
+                <p lang="en" className="font-display text-lg font-extrabold">{word.word}</p>
+              )}
+              <p className="font-ipa text-sm text-muted">{[word.ipa, posVi(word.pos)].filter(Boolean).join(' · ')}</p>
+            </div>
+            <div>
+              <p className="font-semibold">{word.meaningVi}</p>
+              {word.example && <p lang="en" className="mt-1 text-sm">{word.example}</p>}
+              {word.exampleVi && <p className="text-sm text-muted">{word.exampleVi}</p>}
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              {audioAvailable && (
+                <button type="button" className="btn-ghost" aria-label={`Nghe ${word.word}`} onClick={() => pronounce(word.word)}>
+                  <Volume2 size={16} aria-hidden="true" /> Nghe
+                </button>
+              )}
+              {isSingle && (
+                <Link to={profileUrl} className="btn-ghost" aria-label={`Hồ sơ từ ${word.word}`}>
+                  <Network size={16} className="text-sky-500" aria-hidden="true" /> Hồ sơ
+                </Link>
+              )}
+              {word.inNotebook ? (
+                <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2.5 py-1 text-xs font-bold text-emerald-800 dark:bg-emerald-500/15 dark:text-emerald-300">
+                  <Check size={14} aria-hidden="true" /> Trong sổ
+                </span>
+              ) : (
+                <button type="button" className="btn-ghost" aria-label={`Thêm ${word.word} vào sổ`} disabled={busy} onClick={() => addWord(word.id)}>
+                  <Plus size={16} aria-hidden="true" /> Thêm
+                </button>
+              )}
+              {removeWord && (
+                <button type="button" className="btn-ghost text-red-600 dark:text-red-400" aria-label={`Xoá ${word.word} khỏi bộ`} disabled={busy} onClick={() => removeWord(word)}>
+                  <Trash2 size={16} aria-hidden="true" /> Xoá
+                </button>
+              )}
+            </div>
+          </li>
+        );
+      })}
     </ul>
   );
 }

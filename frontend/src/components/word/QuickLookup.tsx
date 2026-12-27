@@ -1,13 +1,15 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { Link } from 'react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Check, Plus, Search, Volume2, X } from 'lucide-react';
+import { Check, Network, Plus, Search, Volume2, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { lookup, saveWord } from '../../api/words.ts';
+import { posVi } from '../../lib/pos.ts';
 import { speak } from '../../lib/speak.ts';
 import type { LookupResult } from '../../types/words.ts';
 import Spinner from '../ui/Spinner.tsx';
 
-function Result({ term }: { term: string }) {
+function Result({ term, onClose }: { term: string; onClose: () => void }) {
   const qc = useQueryClient();
   const q = useQuery({ queryKey: ['lookup', term.toLowerCase(), ''], queryFn: () => lookup(term), staleTime: 60_000 });
   const save = useMutation({
@@ -41,33 +43,59 @@ function Result({ term }: { term: string }) {
   }
   const d = q.data;
   const saved = !!d.saved || save.isSuccess;
+  const isSingle = !/\s/.test(d.word.trim());
   return (
     <div className="animate-fade-in">
-      <div className="flex items-start gap-3">
-        <div className="min-w-0 flex-1">
-          <p className="font-display text-2xl font-black break-words text-ink">{d.word}</p>
-          {d.ipa && <p className="font-ipa text-muted">{d.ipa}</p>}
+      <div className="min-w-0">
+        <p className="font-display text-2xl font-black break-words text-ink">{d.word}</p>
+        <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+          <button
+            type="button"
+            className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-surface-2 px-2.5 text-xs font-bold text-ink transition-colors hover:bg-brand-100 hover:text-brand-700 dark:hover:bg-brand-900/50 dark:hover:text-brand-300"
+            aria-label="Nghe phát âm giọng Mỹ (US)"
+            onClick={() => speak(d.word, d.audioUs ?? d.audio, 0.92, 'us')}
+          >
+            <Volume2 size={14} />
+            <span>US</span>
+            {(d.ipaUs || d.ipa) && <span className="font-ipa font-normal text-muted">{d.ipaUs || d.ipa}</span>}
+          </button>
+          <button
+            type="button"
+            className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-surface-2 px-2.5 text-xs font-bold text-ink transition-colors hover:bg-brand-100 hover:text-brand-700 dark:hover:bg-brand-900/50 dark:hover:text-brand-300"
+            aria-label="Nghe phát âm giọng Anh (UK)"
+            onClick={() => speak(d.word, d.audioUk, 0.92, 'uk')}
+          >
+            <Volume2 size={14} />
+            <span>UK</span>
+            {d.ipaUk && d.ipaUk !== (d.ipaUs || d.ipa) && <span className="font-ipa font-normal text-muted">{d.ipaUk}</span>}
+          </button>
         </div>
-        <button type="button" className="btn-ghost size-10 shrink-0 p-0" aria-label="Nghe phát âm" title="Nghe phát âm"
-          onClick={() => speak(d.word, d.audio)}>
-          <Volume2 size={18} />
-        </button>
       </div>
-      <p className="mt-2 text-lg font-semibold text-brand-700 dark:text-brand-300">{d.meaningVi || 'Chưa có nghĩa tiếng Việt'}</p>
+      <p className="mt-2.5 text-lg font-bold text-brand-700 dark:text-brand-300" lang="vi">{d.meaningVi || 'Chưa có nghĩa tiếng Việt'}</p>
+      {d.definitionVi && (
+        <p className="mt-1 text-sm text-ink/90" lang="vi">{d.definitionVi}</p>
+      )}
       {d.definitions.length > 0 && (
         <ul className="mt-3 space-y-2 text-sm">
           {d.definitions.slice(0, 4).map((x, i) => (
             <li key={i} className="rounded-xl bg-surface-2 px-3 py-2">
-              <i className="text-muted">{x.pos}</i> {x.definition}
+              <i className="font-semibold text-muted">{posVi(x.pos)}</i> · {x.definition}
               {x.example && <span className="mt-0.5 block text-muted italic">“{x.example}”</span>}
             </li>
           ))}
         </ul>
       )}
-      <button type="button" className="btn-primary mt-4 w-full" disabled={saved || save.isPending} onClick={() => save.mutate(d)}>
-        {saved ? <Check size={18} /> : <Plus size={18} />}
-        {saved ? 'Đã có trong sổ' : save.isPending ? 'Đang lưu…' : 'Lưu vào sổ từ'}
-      </button>
+      <div className="mt-4 flex flex-wrap gap-2">
+        <button type="button" className="btn-primary flex-1" disabled={saved || save.isPending} onClick={() => save.mutate(d)}>
+          {saved ? <Check size={18} /> : <Plus size={18} />}
+          {saved ? 'Đã có trong sổ' : save.isPending ? 'Đang lưu…' : 'Lưu vào sổ từ'}
+        </button>
+        {isSingle && (
+          <Link to={`/profile/${encodeURIComponent(d.word.toLowerCase())}`} onClick={onClose} className="btn-ghost shrink-0">
+            <Network size={16} className="text-sky-500" /> Hồ sơ từ
+          </Link>
+        )}
+      </div>
     </div>
   );
 }
@@ -107,7 +135,7 @@ function Dialog({ onClose }: { onClose: () => void }) {
             <X size={20} />
           </button>
         </div>
-        {term ? <Result key={term} term={term} /> : (
+        {term ? <Result key={term} term={term} onClose={onClose} /> : (
           <p className="py-6 text-center text-sm text-muted">
             Gõ một từ như <b className="text-ink">resilient</b> để xem phiên âm, nghĩa và lưu vào sổ từ.
           </p>

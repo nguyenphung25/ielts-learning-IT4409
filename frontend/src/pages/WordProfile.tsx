@@ -7,6 +7,7 @@ import { getWordProfile } from '../api/profile.ts';
 import { saveWord } from '../api/words.ts';
 import ErrorBox from '../components/ui/ErrorBox.tsx';
 import Spinner from '../components/ui/Spinner.tsx';
+import { posVi } from '../lib/pos.ts';
 import { speak } from '../lib/speak.ts';
 
 const profilePath = (word: string) => `/profile/${encodeURIComponent(word)}`;
@@ -75,7 +76,7 @@ export default function WordProfile() {
               <ol className="space-y-3 text-sm">
                 {profile.senses.map((sense, index) => (
                   <li key={index}>
-                    <span className="muted font-bold">{sense.pos}</span> {sense.gloss}
+                    <span className="muted font-bold">{posVi(sense.pos)}</span> · {sense.gloss}
                     {sense.examples[0] && <p className="muted italic">“{sense.examples[0]}”</p>}
                     {sense.synonyms.length > 0 && <p>Đồng nghĩa: {sense.synonyms.join(', ')}</p>}
                   </li>
@@ -90,7 +91,7 @@ export default function WordProfile() {
               <div className="flex flex-wrap gap-2">
                 {profile.family.map((member) => (
                   <Link key={`${member.word}-${member.pos}`} to={profilePath(member.word)} className={chip}>
-                    {member.word} <span className="muted text-xs">{member.pos}</span>
+                    {member.word} <span className="muted text-xs">{posVi(member.pos)}</span>
                   </Link>
                 ))}
               </div>

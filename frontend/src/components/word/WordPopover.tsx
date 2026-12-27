@@ -5,6 +5,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { BookmarkPlus, Check, Network, Plus, Volume2, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { lookup, savePhrase, saveWord } from '../../api/words.ts';
+import { posVi } from '../../lib/pos.ts';
 import { speak } from '../../lib/speak.ts';
 import type { Sentence } from '../../types/videos.ts';
 import Spinner from '../ui/Spinner.tsx';
@@ -162,11 +163,14 @@ export default function WordPopover({
           <p className="text-lg font-bold text-brand-700 dark:text-brand-300" lang="vi">
             {d.meaningVi || 'Chưa có nghĩa tiếng Việt'}
           </p>
+          {d.definitionVi && (
+            <p className="mt-1 text-sm text-ink/90" lang="vi">{d.definitionVi}</p>
+          )}
           {d.definitions.length > 0 && (
             <ul className="mt-2 space-y-1 text-sm">
               {d.definitions.slice(0, 3).map((x, k) => (
                 <li key={k}>
-                  <i className="text-muted">{x.pos}</i> {x.definition}
+                  <i className="font-semibold text-muted">{posVi(x.pos)}</i> · {x.definition}
                 </li>
               ))}
             </ul>

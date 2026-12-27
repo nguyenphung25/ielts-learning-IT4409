@@ -54,26 +54,35 @@ function vocabStatsOf(userId: number) {
 
 function countTableToday(table: string, userId: number, today: string): number {
   if (!get("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?", table)) return 0;
+  // created_at lưu theo UTC (datetime('now')), cần cộng +7h để khớp ngày localDay() Việt Nam
   return get<{ n: number }>(
-    `SELECT COUNT(*) AS n FROM ${table} WHERE user_id = ? AND substr(created_at, 1, 10) = ?`,
+    `SELECT COUNT(*) AS n FROM ${table} WHERE user_id = ? AND date(created_at, '+7 hours') = ?`,
     userId, today,
   )?.n ?? 0;
 }
 
+const ARCHAIC_EXAMPLE = /\b(deities|vestments|thou|thy|thee|hath|doth|wherefore|thereof)\b/i;
+
 function wordOfTheDayOf(today: string) {
   if (!get("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'topic_words'")) return null;
-  const total = get<{ n: number }>('SELECT COUNT(*) AS n FROM topic_words')?.n ?? 0;
-  if (!total) return null;
-  let hash = 0;
-  for (let i = 0; i < today.length; i++) hash = (hash * 31 + today.charCodeAt(i)) >>> 0;
-  const row = get<{
+  const rows = all<{
     word: string; ipa: string; pos: string; meaningVi: string; example: string; exampleVi: string;
   }>(
     `SELECT word, ipa, pos, meaning_vi AS meaningVi, example, example_vi AS exampleVi
-     FROM topic_words ORDER BY id LIMIT 1 OFFSET ?`,
-    hash % total,
+     FROM topic_words ORDER BY id`,
   );
-  return row ?? null;
+  if (!rows.length) return null;
+  // Ưu tiên từ có ví dụ hiện đại, rõ nghĩa và chứa chính từ đó (tránh ví dụ cổ / lệch từ loại)
+  const clean = rows.filter((r) => {
+    if (!r.meaningVi || !r.example) return false;
+    if (ARCHAIC_EXAMPLE.test(r.example)) return false;
+    const stem = r.word.toLowerCase().slice(0, Math.max(3, r.word.length - 2));
+    return r.example.toLowerCase().includes(stem);
+  });
+  const pool = clean.length ? clean : rows;
+  let hash = 0;
+  for (let i = 0; i < today.length; i++) hash = (hash * 31 + today.charCodeAt(i)) >>> 0;
+  return pool[hash % pool.length] ?? null;
 }
 
 export function homeSummary(userId: number) {
@@ -103,41 +112,61 @@ export function homeSummary(userId: number) {
     { id: 'practice', done: todayStats.practice > 0 || todayStats.newWords >= 3 },
   ];
 
+  const isNewLearner = vocabStats.total === 0 && dueCount === 0;
+  const reviewTarget = dueCount > 0 ? Math.min(5, dueCount) : 5;
+  const shadowDoneCount = todayStats.shadow + todayStats.dictation;
+
   const todaySteps = [
-    {
-      key: 'review' as const,
-      title: 'Ôn thẻ đến hạn',
-      desc: dueCount > 0 ? `Ôn ${dueCount} thẻ từ vựng và mẫu câu đang đến hạn (sắp quên)` : 'Ôn lại thẻ từ vựng trong sổ để ghi nhớ lâu hơn',
-      link: '/review',
-      done: todayStats.reviews >= 5 || (dueCount === 0 && todayStats.reviews > 0),
-    },
+    isNewLearner
+      ? {
+        key: 'review' as const,
+        title: 'Chọn chủ đề IELTS đầu tiên',
+        desc: 'Sổ từ của bạn đang trống — chọn 1 chủ đề IELTS để lưu từ đầu tiên hoặc làm bài Ước lượng vốn từ (3 phút)',
+        link: '/topics',
+        done: false,
+        progress: '0 từ trong sổ',
+      }
+      : {
+        key: 'review' as const,
+        title: 'Ôn thẻ đến hạn',
+        desc: dueCount > 0
+          ? `Ôn ít nhất ${reviewTarget} thẻ (hiện còn ${dueCount} thẻ sắp quên trong sổ)`
+          : 'Ôn lại thẻ từ vựng trong sổ để ghi nhớ lâu hơn',
+        link: '/review',
+        done: todayStats.reviews >= 5 || (dueCount === 0 && todayStats.reviews > 0),
+        progress: `${todayStats.reviews}/${reviewTarget} thẻ`,
+      },
     {
       key: 'watch' as const,
       title: 'Nghe & xem video',
       desc: 'Xem ít nhất 2 phút video tiếng Anh có phụ đề',
       link: '/explore',
       done: todayStats.watchSeconds >= 120,
+      progress: `${Math.floor(todayStats.watchSeconds / 60)}/2 phút`,
     },
     {
       key: 'shadow' as const,
-      title: 'Nói đuổi (Shadowing)',
-      desc: 'Luyện nói đuổi hoặc chép chính tả ít nhất 1 câu phụ đề',
+      title: 'Nói đuổi / Chính tả',
+      desc: 'Luyện Nói đuổi (Shadowing) hoặc Chép chính tả ít nhất 1 câu phụ đề trong video',
       link: '/explore',
-      done: todayStats.shadow > 0 || todayStats.dictation > 0,
+      done: shadowDoneCount > 0,
+      progress: `${shadowDoneCount}/1 câu`,
     },
     {
       key: 'speak' as const,
       title: 'Luyện nói lại',
-      desc: 'Đặt câu nói lại với các từ và mẫu câu đang học',
+      desc: 'Đặt câu và nói lại ít nhất 1 từ hoặc mẫu câu đang học',
       link: '/speaking',
       done: speakToday > 0,
+      progress: `${speakToday}/1 lượt`,
     },
     {
       key: 'fluency' as const,
       title: 'Nói trôi chảy 4/3/2',
-      desc: 'Hoàn thành 1 lượt nói 3 vòng theo chủ đề IELTS Part 2',
+      desc: 'Hoàn thành ít nhất 1 phiên nói 3 vòng theo chủ đề IELTS Part 2',
       link: '/fluency',
       done: fluencyToday > 0,
+      progress: `${fluencyToday}/1 phiên`,
     },
   ];
 

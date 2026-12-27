@@ -1,5 +1,6 @@
+import { UPGRADES } from '../data/upgrades.ts';
 import { get, run } from '../db/index.ts';
-import { translate } from './translate.ts';
+import { translate, translateBatch } from './translate.ts';
 
 interface RawEntry {
   phonetic?: string;
@@ -181,15 +182,38 @@ export async function lookupDict(word: string): Promise<{ lemma: string; data: D
   return { lemma: clean, data: null };
 }
 
-/** Tra cứu song song từ điển, phiên âm UK/US (kèm Wiktionary), nghĩa của từ và bản dịch câu ngữ cảnh. */
+function curatedMeaningVi(word: string): string {
+  const key = word.toLowerCase().trim();
+  const upgrade = UPGRADES.flatMap((u) => u.upgrades).find((item) => item.word.toLowerCase() === key);
+  if (upgrade?.vi) return upgrade.vi;
+  if (!get("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'topic_words'")) return '';
+  return get<{ meaning_vi: string }>(
+    'SELECT meaning_vi FROM topic_words WHERE lower(word) = ? AND meaning_vi <> \'\' LIMIT 1',
+    key,
+  )?.meaning_vi ?? '';
+}
+
+/** Tra cứu song song từ điển, phiên âm UK/US (kèm Wiktionary), nghĩa IELTS/Google và bản dịch câu ngữ cảnh. */
 export async function lookup(word: string, sentence?: string) {
   const trimmed = word.trim();
   const isPhrase = /\s/.test(trimmed);
-  const [dict, meaningVi, sentenceVi] = await Promise.all([
+  const [dict, rawMeaningVi, sentenceVi] = await Promise.all([
     lookupDict(trimmed),
     translate(isPhrase ? trimmed : trimmed.toLowerCase()),
     sentence ? translate(sentence) : Promise.resolve(''),
   ]);
+
+  const curated = !isPhrase ? (curatedMeaningVi(trimmed) || curatedMeaningVi(dict.lemma)) : '';
+  const meaningVi = curated || rawMeaningVi;
+  // Khi tra từ đơn không có ngữ cảnh, dịch 1–2 định nghĩa chính (ưu tiên nghĩa không thuần vật lý) để đủ nghĩa học thuật IELTS
+  let definitionVi = '';
+  if (!isPhrase && !sentence && dict.data?.definitions.length) {
+    const defs = dict.data.definitions.map((d) => d.definition);
+    const nonPhysical = defs.find((d) => !/^\(of (a |an )?(substance|object|material|thing)\b/i.test(d));
+    const picked = nonPhysical && nonPhysical !== defs[0] ? [nonPhysical, defs[0]] : defs.slice(0, 2);
+    const translated = await translateBatch(picked).catch(() => []);
+    definitionVi = [...new Set(translated.filter(Boolean))].join(' · ');
+  }
 
   let ipa = dict.data?.ipa ?? '';
   let ipaUk = dict.data?.ipaUk ?? '';
@@ -226,6 +250,7 @@ export async function lookup(word: string, sentence?: string) {
     audioUs: dict.data?.audioUs || undefined,
     definitions: dict.data?.definitions ?? [],
     meaningVi,
+    definitionVi: definitionVi || undefined,
     sentenceVi,
   };
 }

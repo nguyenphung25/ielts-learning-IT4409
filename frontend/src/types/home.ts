@@ -6,6 +6,7 @@ export interface TodayStep {
   desc: string;
   link: string;
   done: boolean;
+  progress?: string;
 }
 
 export interface WordOfTheDay {

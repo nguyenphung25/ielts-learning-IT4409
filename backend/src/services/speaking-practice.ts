@@ -152,7 +152,8 @@ export function recordSpeakingAttempt(
       userId, input.targetType, input.targetText, spoken, matched ? 1 : 0, score,
     );
     const xp = matched && !rewarded ? XP.shadowSentence : 0;
-    if (xp) addXp(userId, xp, 'shadow', 1);
+    // Không cộng vào cột 'shadow' của video để tránh làm tick nhầm bước Nói đuổi (Shadowing)
+    if (xp) addXp(userId, xp);
     return { matched, score, xp };
   });
 }

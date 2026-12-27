@@ -28,6 +28,7 @@ export interface LookupResult {
   audioUk?: string;
   audioUs?: string;
   meaningVi: string;
+  definitionVi?: string;
   definitions: { pos: string; definition: string; example?: string }[];
   sentenceVi: string;
   saved: Word | null;

@@ -46,6 +46,8 @@ export function useYouTubePlayer(videoId: string) {
   const containerRef = useRef<HTMLDivElement>(null);
   const playerRef = useRef<YTPlayer | null>(null);
   const segmentEnd = useRef<number | null>(null);
+  // Khi bấm tua trước lúc video kịp phát (YouTube đang buffering trả getCurrentTime() = 0), giữ mốc vừa tua để UI không bị giật về câu đầu
+  const pendingSeek = useRef<{ to: number; until: number } | null>(null);
   const [ready, setReady] = useState(false);
   const [playing, setPlaying] = useState(false);
   const [time, setTime] = useState(0);
@@ -99,6 +101,14 @@ export function useYouTubePlayer(videoId: string) {
       const p = playerRef.current;
       if (!p) return;
       const now = p.getCurrentTime();
+      const pending = pendingSeek.current;
+      if (pending) {
+        if (Math.abs(now - pending.to) <= 1.5 || Date.now() >= pending.until) {
+          pendingSeek.current = null;
+        } else {
+          return;
+        }
+      }
       setTime(now);
       if (segmentEnd.current !== null && now >= segmentEnd.current) {
         segmentEnd.current = null;
@@ -109,6 +119,7 @@ export function useYouTubePlayer(videoId: string) {
   }, [playing]);
 
   const seekTo = useCallback((s: number) => {
+    pendingSeek.current = { to: s, until: Date.now() + 2500 };
     playerRef.current?.seekTo(s, true);
     setTime(s);
   }, []);

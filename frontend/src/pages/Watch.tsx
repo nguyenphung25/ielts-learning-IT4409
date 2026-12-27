@@ -200,6 +200,10 @@ export default function Watch() {
             }}
           />
         )}
+        {sentences.length > 0 && (
+          <PlayerControlsBar sentences={sentences} current={cur} playing={playing} rate={rate}
+            autoPause={autoPause} onAutoPause={setAutoPause} onGo={jumpTo} controls={controls} />
+        )}
         {lens && sentences[cur] && tab !== 'dictation' && (
           tenses.error ? <p className="error text-sm" role="alert">{tenses.error.message}</p>
             : tenses.data ? <TenseStrip forms={tenseForms} />
@@ -208,10 +212,6 @@ export default function Watch() {
         {picked && (
           <WordPopover word={picked.word} sentence={picked.sentence} videoId={id}
             anchor={picked.rect} onClose={() => setPicked(null)} />
-        )}
-        {sentences.length > 0 && (
-          <PlayerControlsBar sentences={sentences} current={cur} playing={playing} rate={rate}
-            autoPause={autoPause} onAutoPause={setAutoPause} onGo={jumpTo} controls={controls} />
         )}
         {sentences.length > 0 && (
           <p className="muted hidden text-xs md:block">

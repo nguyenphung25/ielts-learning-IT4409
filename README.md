@@ -6,8 +6,6 @@ Bài tập lớn môn Công nghệ Web. Ứng dụng web học tiếng Anh theo 
 - **Frontend**: React 19 + Vite + Tailwind CSS 4 + TanStack Query + react-router
 - **Deploy**: Docker Compose
 
-Tham khảo thiết kế tính năng của [IELTS Learn](https://github.com/hoango277/ielts-learning-platform).
-
 ---
 
 ## Cấu trúc thư mục
